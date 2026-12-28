@@ -79,3 +79,7 @@ Create an urban rainy evening scene — the project's first non-landscape subjec
 - `harmonize()` tints all colors 6-15% toward amber mother `#c48840` for palette unity
 - Urban light pollution blooms in sky near horizon (warm amber on cool violet)
 - Cool-tinted paper background `(225, 222, 232)` sets evening mood before any paint
+
+## 2026-12-28 — In-depth Improvement Analysis
+
+> Do an in-depth analysis for any improvements.
