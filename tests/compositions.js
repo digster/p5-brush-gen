@@ -13,7 +13,7 @@ const warm = (c) => c.r > c.b + 25;
 
 export const COMPOSITIONS = {
   'golden-hour-oak': [
-    { what: 'golden light around the sun', box: [980, 155, 80, 80], is: (c) => c.r > c.b + 45 },
+    { what: 'golden light around the sun', box: [1080, 150, 80, 80], is: (c) => c.r > c.b + 45 },
     { what: 'a leafy oak canopy', box: [745, 375, 70, 60], is: (c) => green(c) && c.luma < 165 },
     { what: 'a solid trunk', box: [778, 490, 8, 25], is: dark(120) },
     { what: 'a green hillside', box: [200, 600, 200, 60], is: green },
@@ -26,10 +26,10 @@ export const COMPOSITIONS = {
   ],
   'rainy-evening-street': [
     { what: 'a dusk sky', box: [300, 20, 600, 60], is: (c) => c.luma < 140 && c.b > c.r },
-    { what: 'a dark building on the left', box: [100, 180, 30, 30], is: dark(90) },
-    { what: 'a dark focal building', box: [590, 190, 15, 40], is: dark(90) },
-    { what: 'a glowing shop window', box: [470, 425, 70, 50], is: (c) => c.luma > 140 && warm(c) },
-    { what: 'wet, dark pavement', box: [950, 700, 150, 100], is: dark(120) },
+    { what: 'a dark building on the left', box: [128, 180, 26, 60], is: dark(90) },
+    { what: 'a dark focal building', box: [582, 235, 30, 30], is: dark(90) },
+    { what: 'a glowing shop window', box: [410, 445, 130, 40], is: (c) => c.luma > 140 && warm(c) },
+    { what: 'wet, dark pavement', box: [950, 720, 150, 70], is: dark(120) },
   ],
   'scenic-landscape': [
     { what: 'a cream house wall', box: [300, 560, 15, 80], is: (c) => c.luma > 170 },
