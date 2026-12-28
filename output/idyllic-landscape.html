@@ -71,8 +71,8 @@ function draw() {
   drawMountains();
   drawPasture();
   drawRiver();
-  drawPath();
   drawGrass();
+  drawPath();
   drawHouse();
   drawFence();
   drawFruitTrees();
@@ -117,7 +117,7 @@ function paintShape(points, colour, { wash = 0, fill = 0, tint = colour, bleed =
 }
 
 /** Corner points of an axis-aligned rectangle. */
-const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const rectangle = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
 /** An uneven round outline: `wobble` is how far each point may stray from the ellipse. */
 function blob(x, y, rx, ry = rx, wobble = 0.12) {
@@ -130,6 +130,14 @@ function blob(x, y, rx, ry = rx, wobble = 0.12) {
     points.push([x + rx * reach * cos(angle), y + ry * reach * sin(angle)]);
   }
   return points;
+}
+
+/** A small solid dot. brush.circle() turns into a square below a radius of about 5. */
+function dab(x, y, radius, colour) {
+  brush.noStroke();
+  brush.wash(colour, 245);
+  brush.polygon(blob(x, y, radius, radius, 0.1));
+  brush.noWash();
 }
 
 /** One round, soft-edged watercolour bloom. */
@@ -299,18 +307,16 @@ function drawHouse() {
     '#2E5016', { wash: 70, fill: 150, bleed: 0.12, curve: 0.5 }
   );
 
-  paintShape(box(812, 446, 28, 66), '#7A5546', { wash: 235, fill: 110, bleed: 0.02 }); // chimney
-  paintShape(box(660, 515, 200, 145), '#E6BE84', { wash: 235, fill: 190, tint: '#CE9145', bleed: 0.02 });
-  paintShape(box(660, 515, 58, 145), '#A8713A', { fill: 170, bleed: 0.06 }); // shaded side
+  paintShape(rectangle(812, 446, 28, 66), '#7A5546', { wash: 235, fill: 110, bleed: 0.02 }); // chimney
+  paintShape(rectangle(660, 515, 200, 145), '#E6BE84', { wash: 235, fill: 190, tint: '#CE9145', bleed: 0.02 });
+  paintShape(rectangle(660, 515, 58, 145), '#A8713A', { fill: 170, bleed: 0.06 }); // shaded side
   paintShape([[638, 524], [760, 432], [882, 524]], '#C0643C', { wash: 235, fill: 210, tint: '#8E3A1E', bleed: 0.02 });
 
-  paintShape(box(740, 588, 40, 72), '#4E342E', { wash: 245, fill: 100, bleed: 0.02 });
-  brush.wash('#FDD835', 255);
-  brush.circle(772, 626, 2.6);
-  brush.noWash();
+  paintShape(rectangle(740, 588, 40, 72), '#4E342E', { wash: 245, fill: 100, bleed: 0.02 });
+  dab(772, 626, 2.6, '#FDD835');
 
   for (const x of [688, 800]) {
-    paintShape(box(x, 548, 34, 34), '#BFE3F2', { wash: 245, fill: 70, tint: '#6FAFD0', bleed: 0.02 });
+    paintShape(rectangle(x, 548, 34, 34), '#BFE3F2', { wash: 245, fill: 70, tint: '#6FAFD0', bleed: 0.02 });
     brush.set('pen', '#4E342E', 0.7);
     brush.rect(x, 548, 34, 34);
     brush.line(x + 17, 548, x + 17, 582);
@@ -403,13 +409,11 @@ function drawTree(x, y, size, fruit) {
   }
 
   // Fruit
-  brush.wash(fruit, 235);
   for (let i = 0; i < 13; i += 1) {
     const angle = random(360);
     const reach = Math.sqrt(random()) * size * 0.52;
-    brush.circle(x + reach * cos(angle), crown + reach * sin(angle) * 0.8, random(2.8, 4.2) * (size / 75));
+    dab(x + reach * cos(angle), crown + reach * sin(angle) * 0.8, random(2.8, 4.2) * (size / 75), fruit);
   }
-  brush.noWash();
 }
 </script>
 </body>
