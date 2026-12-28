@@ -34,7 +34,7 @@ export const COMPOSITIONS = {
   'scenic-landscape': [
     { what: 'a cream house wall', box: [300, 560, 15, 80], is: (c) => c.luma > 170 },
     { what: 'a terracotta roof', box: [350, 510, 60, 25], is: (c) => c.r > c.g + 40 },
-    { what: 'a blue river', box: [770, 640, 50, 60], is: blue },
+    { what: 'a blue river', box: [745, 780, 60, 60], is: blue },
     { what: 'a green pasture', box: [1050, 780, 200, 60], is: green },
   ],
 };

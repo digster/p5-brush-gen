@@ -3,716 +3,414 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>p5.brush - Scenic Landscape</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/p5.brush@2.0.0-beta"></script>
+  <title>Scenic Landscape — p5.brush</title>
+  <!-- Exact versions with integrity hashes: a library update can never change the painting unnoticed. -->
+  <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.min.js" integrity="sha384-Cs48F1uukMPysq29xNsf/FZL5ZNGsPfi6lDSGOxo6dypVFFiWO9Q3YbRKoXPPBii" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5.brush@3.3.2/dist/p5.brush.js" integrity="sha384-Vwj1fYOH+xEtKijbs+Y6Nk2vyCZVvLsf5lCbG/4rYj0GGxKzoJsWMEXrVYkAVVVs" crossorigin="anonymous"></script>
   <style>
-    :root {
-      color-scheme: light;
-      --frame-shadow: rgba(89, 58, 26, 0.24);
-      --page-top: #f3dfc6;
-      --page-bottom: #f7efe4;
-    }
+    :root { color-scheme: light; }
 
-    html,
     body {
       margin: 0;
-      min-height: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, rgba(255, 246, 231, 0.9), rgba(255, 246, 231, 0) 40%), linear-gradient(180deg, #f3dfc6, #f7efe4);
     }
 
-    body {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      overflow: hidden;
-      background:
-        radial-gradient(circle at top, rgba(255, 246, 231, 0.9), rgba(255, 246, 231, 0) 40%),
-        linear-gradient(180deg, var(--page-top), var(--page-bottom));
-      font-family: Georgia, "Times New Roman", serif;
-    }
-
+    /* The painting always fits the window. p5 sets inline sizes, hence !important. */
     canvas {
       display: block;
       width: auto !important;
       height: auto !important;
-      max-width: min(100vw - 40px, 1400px);
+      max-width: min(1400px, calc(100vw - 40px));
       max-height: calc(100vh - 40px);
-      border-radius: 14px;
-      box-shadow: 0 22px 55px var(--frame-shadow);
+      max-height: calc(100dvh - 40px);
+      box-shadow: 0 16px 48px rgba(89, 58, 26, 0.24);
     }
   </style>
 </head>
 <body>
-<canvas id="fallback-canvas" width="1400" height="900" hidden aria-label="Scenic landscape fallback canvas"></canvas>
 <script>
-const SCENE_SEED = 42;
-const FALLBACK_CANVAS = document.getElementById("fallback-canvas");
-const RIVER_SHAPE = [
-  [946, 480],
-  [918, 532],
-  [876, 598],
-  [840, 662],
-  [818, 734],
-  [812, 808],
-  [830, 900],
-  [674, 900],
-  [692, 818],
-  [712, 740],
-  [738, 670],
-  [774, 606],
-  [824, 540],
-  [874, 480]
-];
-let sceneRendered = false;
-let fallbackActivated = false;
+// ============================================================
+// Scenic Landscape
+// Late light over layered mountains, with a cottage, an orchard,
+// a river and a meadow of wildflowers. Watercolour shapes with
+// pencil outlines and hatched ridges.
+//
+// Depth: cool and pale far away, warm and saturated up close.
+// ============================================================
 
-window.setTimeout(() => {
-  if (!sceneRendered) {
-    activateFallback("Primary renderer did not initialize.");
-  }
-}, 1800);
+const SEED = 42;
+
+const RIVER = [
+  [936, 640], [918, 664], [868, 696], [846, 738], [854, 790], [872, 850], [862, 940],
+  [636, 940], [668, 850], [700, 790], [728, 738], [786, 694], [872, 662], [908, 640]
+];
 
 function setup() {
-  try {
-    createCanvas(1400, 900, WEBGL);
-    pixelDensity(Math.min(window.devicePixelRatio || 1, 2));
-    brush.load();
+  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
+  const canvas = createCanvas(1400, 900, WEBGL);
+  canvas.attribute('role', 'img');
+  canvas.attribute(
+    'aria-label',
+    'Watercolour and pencil landscape: a cream cottage with a terracotta roof and an orchard of ' +
+      'fruit trees beside a blue river, under hatched mountains and a low orange sun.'
+  );
+  angleMode(DEGREES);
+  brush.scaleBrushes(3); // multiplies the current scale, so call it exactly once
+}
 
-    randomSeed(SCENE_SEED);
-    noiseSeed(SCENE_SEED);
-    angleMode(DEGREES);
+function draw() {
+  // Both seeds are needed: p5.brush draws its vector fields from noise().
+  randomSeed(SEED);
+  noiseSeed(SEED);
+  translate(-width / 2, -height / 2); // WEBGL puts the origin in the centre
+  background(247, 241, 232);
 
-    background(247, 241, 232);
-    translate(-width / 2, -height / 2);
+  // Light first, then land from the horizon forward, then the human-scale details.
+  drawSkyGradient();
+  drawSunGlow();
+  drawCloudVeils();
+  drawMountainRanges();
+  drawPastureLayers();
+  drawRiver();
+  drawGrass();
+  drawHouse();
+  drawOrchard();
+  drawFence();
+  drawWildflowers();
+  drawPaperGrain();
 
-    // Establish a luminous evening sky before the watercolor layers go down.
-    drawSkyGradient();
-    drawCloudVeils();
-    drawSunGlow();
+  noLoop();
+}
 
-    // Build depth from the horizon forward with cooler distant ranges first.
-    drawMountainRanges();
-    drawPastureLayers();
-    drawRiver();
+// ---------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------
 
-    // Add the human-scale narrative elements after the land masses are placed.
-    drawHouse();
-    drawOrchard();
-    drawFence();
-    drawWildflowers();
-    drawPaperGrain();
+/**
+ * Paints one closed shape: flat value, watercolour on top, then an optional outline.
+ *
+ * brush.fill() is translucent at any opacity, so on its own it cannot make a dark or
+ * solid shape. The wash() underneath sets how light or dark the shape reads.
+ *
+ * @param {number[][]} points - Corners as [x, y].
+ * @param {string} colour - Hex colour.
+ * @param {object} [paint]
+ * @param {number} [paint.wash=0] - Opacity of the flat pass, 0 to skip.
+ * @param {number} [paint.fill=0] - Opacity of the watercolour pass, 0 to skip.
+ * @param {string} [paint.tint] - Colour of the watercolour pass, if different.
+ * @param {number} [paint.bleed=0.05] - Edge spread. Small is crisp, 0.3 is very loose.
+ * @param {number} [paint.curve=0] - 0 keeps straight sides, 0.6 is rolling.
+ * @param {[string, string, number]} [paint.outline] - Brush name, colour and weight.
+ */
+function paintShape(points, colour, { wash = 0, fill = 0, tint = colour, bleed = 0.05, curve = 0, outline } = {}) {
+  brush.noStroke();
+  brush.noHatch();
+  if (wash) brush.wash(colour, wash);
+  if (fill) {
+    brush.fill(tint, fill);
+    brush.fillBleed(bleed, 'out', null, bleed * 2); // tight bleed also means a crisp, dried edge
+    brush.fillTexture(0.35, 0.3);
+  }
+  trace(points, curve);
+  brush.noWash();
+  brush.noFill();
 
-    sceneRendered = true;
-    FALLBACK_CANVAS.hidden = true;
-    noLoop();
-  } catch (error) {
-    activateFallback(error.message);
+  if (outline) {
+    brush.set(...outline);
+    trace(points, curve);
+    brush.noStroke();
   }
 }
 
+/** Sends a closed outline to p5.brush using whatever fill, wash or stroke is active. */
+function trace(points, curve) {
+  brush.beginShape(curve);
+  for (const [x, y] of points) brush.vertex(x, y);
+  brush.endShape(CLOSE);
+}
+
+/** Corner points of an axis-aligned rectangle. */
+const rectangle = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+/** An uneven round outline: `wobble` is how far each point may stray from the ellipse. */
+function blob(x, y, rx, ry = rx, wobble = 0.12) {
+  const points = [];
+  const count = 13;
+  const turn = random(360);
+  for (let i = 0; i < count; i += 1) {
+    const angle = turn + (i / count) * 360 + random(-6, 6);
+    const reach = 1 + random(-wobble, wobble);
+    points.push([x + rx * reach * cos(angle), y + ry * reach * sin(angle)]);
+  }
+  return points;
+}
+
+/** A small solid dot. brush.circle() turns into a square below a radius of about 5. */
+function dab(x, y, radius, colour) {
+  brush.noStroke();
+  brush.wash(colour, 245);
+  brush.polygon(blob(x, y, radius, radius, 0.1));
+  brush.noWash();
+}
+
+// ---------------------------------------------------------------
+// Sky and light
+// ---------------------------------------------------------------
 function drawSkyGradient() {
-  const topColor = color(114, 167, 214);
-  const middleColor = color(242, 181, 118);
-  const horizonColor = color(255, 229, 193);
-
-  for (let y = 0; y < height; y += 2) {
-    const t = y / height;
-    const shade = t < 0.62
-      ? lerpColor(topColor, middleColor, Math.pow(t / 0.62, 1.1))
-      : lerpColor(middleColor, horizonColor, Math.pow((t - 0.62) / 0.38, 0.9));
-
-    stroke(shade);
-    line(0, y, width, y);
+  const stops = [[0, '#8DB9DC'], [0.22, '#BFCFDD'], [0.4, '#F0CBA6'], [0.56, '#FBDDB4'], [1, '#FFE8C8']];
+  noStroke();
+  beginShape(QUAD_STRIP);
+  for (const [stop, colour] of stops) {
+    fill(colour);
+    vertex(0, stop * height);
+    vertex(width, stop * height);
   }
-}
-
-function drawCloudVeils() {
-  const cloudBands = [
-    [[160, 124], [328, 112], [448, 150], [414, 196], [240, 214], [132, 178]],
-    [[770, 138], [948, 116], [1096, 146], [1138, 206], [976, 232], [814, 198]],
-    [[1044, 278], [1180, 254], [1280, 278], [1316, 326], [1202, 356], [1066, 332]]
-  ];
-
-  for (const points of cloudBands) {
-    watercolorPolygon(points, "#fff7ef", 36, null, "2H", 0.5, 0.25, [0.25, 0.12]);
-  }
+  endShape();
 }
 
 function drawSunGlow() {
-  const sunX = 1120;
-  const sunY = 205;
-  const glowRadii = [290, 210, 136];
-  const glowColors = [
-    [255, 199, 110, 32],
-    [255, 170, 92, 44],
-    [255, 144, 82, 66]
+  // The halo uses plain p5 circles: p5.brush mixes like real pigment, so yellow paint
+  // over the blue sky would turn green. Many faint rings add up to a smooth glow.
+  noStroke();
+  for (let radius = 210; radius > 40; radius -= 7) {
+    fill(255, 196, 120, 13);
+    circle(1120, 205, radius * 2);
+  }
+  paintShape(blob(1120, 205, 46, 46, 0.02), '#FFD9A0', { wash: 235, fill: 140, tint: '#FF9A4D', bleed: 0.03, curve: 0.6 });
+}
+
+function drawCloudVeils() {
+  const veils = [
+    [[150, 150], [220, 118], [328, 104], [420, 128], [486, 160], [400, 180], [260, 186]],
+    [[770, 118], [852, 92], [948, 84], [1010, 108], [980, 136], [860, 146]],
+    [[1188, 312], [1256, 288], [1340, 292], [1392, 318], [1310, 336]]
+  ];
+  for (const points of veils) {
+    paintShape(points, '#FFF7EF', { wash: 130, fill: 60, tint: '#E2B9A2', bleed: 0.12, curve: 0.6 });
+  }
+}
+
+// ---------------------------------------------------------------
+// Mountains: pencil-hatched ridges, paler and cooler with distance
+// ---------------------------------------------------------------
+function drawMountainRanges() {
+  const distant = [
+    [-60, 498], [-60, 430], [110, 444], [226, 348], [340, 406], [462, 286], [598, 356], [734, 264],
+    [864, 340], [1008, 220], [1152, 316], [1316, 244], [1460, 344], [1460, 720], [-60, 720]
+  ];
+  const middle = [
+    [-60, 572], [-60, 510], [126, 540], [242, 440], [356, 494], [470, 388], [614, 452], [746, 372],
+    [884, 456], [1012, 332], [1134, 432], [1274, 376], [1460, 488], [1460, 720], [-60, 720]
+  ];
+  const near = [
+    [-60, 646], [-60, 610], [118, 628], [242, 580], [358, 612], [492, 550], [636, 606], [794, 544],
+    [944, 606], [1092, 532], [1234, 602], [1460, 562], [1460, 720], [-60, 720]
   ];
 
-  noStroke();
-  for (let i = 0; i < glowRadii.length; i += 1) {
-    fill(...glowColors[i]);
-    ellipse(sunX, sunY, glowRadii[i], glowRadii[i]);
-  }
+  paintShape(distant, '#A9BECB', { wash: 170, fill: 150, tint: '#8DA4B1', outline: ['2H', '#59707F', 1.6] });
+  hatch(distant, '#5E7180', 17, 128);
+  paintShape(middle, '#839DA3', { wash: 200, fill: 170, tint: '#6C878C', outline: ['HB', '#4D646D', 1.6] });
+  hatch(middle, '#45585F', 14, 122);
 
-  fill(255, 138, 79, 108);
-  ellipse(sunX, sunY, 92, 92);
-  fill(255, 208, 153, 188);
-  ellipse(sunX, sunY, 74, 74);
+  // Snow on the two highest peaks, above the hatching so it stays clean paper-white
+  paintShape([[1008, 221], [1046, 246], [1030, 258], [1014, 250], [996, 266], [974, 248]], '#FBF6EE', { wash: 245, fill: 50, tint: '#AFC3D6' });
+  paintShape([[734, 265], [768, 285], [750, 292], [732, 286], [712, 294], [702, 284]], '#FBF6EE', { wash: 235, fill: 50, tint: '#AFC3D6' });
 
-  watercolorPolygon(
-    [[1020, 314], [1120, 286], [1238, 316], [1216, 364], [1114, 388], [1018, 354]],
-    "#ffd7a8",
-    42,
-    null,
-    "2H",
-    0.45,
-    0.22,
-    [0.22, 0.14]
+  paintShape(near, '#69806F', { wash: 215, fill: 180, tint: '#4F6A58', outline: ['HB', '#4F6456', 1.4] });
+}
+
+/** Loose diagonal pencil shading inside a shape. */
+function hatch(points, colour, spacing, angle) {
+  brush.noStroke();
+  brush.hatchStyle('2H', colour, 1.9);
+  brush.hatch(spacing, angle, { rand: 0.25, continuous: false, gradient: 0.3 });
+  brush.polygon(points);
+  brush.noHatch();
+}
+
+// ---------------------------------------------------------------
+// Pasture and grass
+// ---------------------------------------------------------------
+function drawPastureLayers() {
+  paintShape(
+    [[-60, 704], [-60, 652], [154, 664], [328, 636], [510, 664], [660, 636], [824, 666], [994, 622], [1140, 660], [1296, 646], [1460, 690], [1460, 940], [-60, 940]],
+    '#B2C77F', { wash: 235, fill: 170, tint: '#8FAE58', bleed: 0.03, curve: 0.4, outline: ['HB', '#6F8750', 1.1] }
+  );
+  paintShape(
+    [[-60, 786], [-60, 748], [156, 756], [324, 724], [496, 760], [648, 738], [814, 770], [1016, 724], [1180, 758], [1318, 748], [1460, 774], [1460, 940], [-60, 940]],
+    '#8FAF58', { wash: 190, fill: 200, tint: '#6F943F', bleed: 0.04, curve: 0.4 }
   );
 }
 
-function drawMountainRanges() {
-  const distantRange = [
-    [-50, 498], [0, 412], [110, 444], [226, 348], [340, 406], [462, 286], [598, 356],
-    [734, 264], [864, 340], [1008, 220], [1152, 316], [1316, 244], [1450, 344], [1450, 560], [-50, 560]
-  ];
-  const midRange = [
-    [-50, 572], [0, 500], [126, 540], [242, 440], [356, 494], [470, 388], [614, 452],
-    [746, 372], [884, 456], [1012, 332], [1134, 432], [1274, 376], [1450, 488], [1450, 646], [-50, 646]
-  ];
-  const ridgeShadow = [
-    [-50, 646], [0, 602], [118, 628], [242, 580], [358, 612], [492, 550], [636, 606],
-    [794, 544], [944, 606], [1092, 532], [1234, 602], [1450, 562], [1450, 700], [-50, 700]
-  ];
-
-  watercolorPolygon(distantRange, "#8da4b1", 122, "#59707f", "2H", 1.2, 0.38, [0.42, 0.22]);
-  watercolorPolygon(midRange, "#738c8f", 144, "#4d646d", "HB", 1.35, 0.34, [0.46, 0.24]);
-  watercolorPolygon(ridgeShadow, "#69806f", 154, "#4f6456", "HB", 1.25, 0.32, [0.4, 0.2]);
-
-  watercolorPolygon([[966, 276], [1010, 240], [1064, 280], [1036, 304], [986, 300]], "#f8f1e7", 160, null, "2H", 0.3, 0.12, [0.1, 0.05]);
-  watercolorPolygon([[442, 340], [470, 308], [506, 334], [486, 362], [452, 358]], "#f7efe2", 140, null, "2H", 0.3, 0.12, [0.1, 0.05]);
-
-  brush.hatch(18, 145, { rand: 0.12, continuous: false });
-  brush.hatchStyle("rotring", "#5e7180", 0.45);
-  brush.noFill();
-  brush.set("2H", "#5b6d7a", 0.5);
-  brush.polygon(distantRange);
-  brush.noHatch();
-
-  brush.hatch(16, 150, { rand: 0.16, continuous: false });
-  brush.hatchStyle("rotring", "#4f625f", 0.48);
-  brush.noFill();
-  brush.set("2H", "#50615a", 0.55);
-  brush.polygon(midRange);
-  brush.noHatch();
+/** Wind-blown grass. The "hand" field gives each stroke a slight wobble. */
+function drawGrass() {
+  brush.wiggle(2);
+  for (let i = 0; i < 380; i += 1) {
+    const depth = Math.sqrt(random()); // 0 = far, 1 = near
+    const x = random(-20, width);
+    const y = lerp(664, height - 12, depth);
+    if (isInRiver(x, y, 16)) continue;
+    brush.set('cpencil', random(['#5E7D3A', '#4C6B2E', '#7E9C4A']), lerp(0.9, 1.9, depth));
+    brush.line(x, y, x + random(3, 9) * depth, y - random(8, 24) * lerp(0.6, 1.2, depth));
+  }
+  brush.noField(); // wiggle() switches a field on, and it would bend everything drawn after
 }
 
-function drawPastureLayers() {
-  const upperPasture = [
-    [-50, 704], [0, 646], [154, 664], [328, 636], [510, 664], [660, 636], [824, 666],
-    [994, 622], [1140, 660], [1296, 646], [1450, 690], [1450, 902], [-50, 902]
-  ];
-  const foregroundPasture = [
-    [-50, 786], [0, 744], [156, 756], [324, 724], [496, 760], [648, 738], [814, 770],
-    [1016, 724], [1180, 758], [1318, 748], [1450, 774], [1450, 902], [-50, 902]
-  ];
-  const riverBank = [
-    [686, 726], [724, 656], [764, 618], [822, 614], [866, 644], [874, 688],
-    [850, 728], [810, 756], [758, 768], [718, 758]
-  ];
+// ---------------------------------------------------------------
+// River
+// ---------------------------------------------------------------
 
-  watercolorPolygon(upperPasture, "#9ab56c", 174, "#6f8750", "HB", 1.05, 0.28, [0.35, 0.22]);
-  watercolorPolygon(foregroundPasture, "#84a152", 178, "#607443", "HB", 1.0, 0.22, [0.34, 0.2]);
-  watercolorPolygon(riverBank, "#b8c98d", 118, null, "2H", 0.4, 0.24, [0.22, 0.14]);
-
-  // Short directional strokes suggest wind moving through the grass without cluttering the scene.
-  brush.wiggle(2);
-  brush.set("cpencil", "#648049", 0.48);
-  for (let i = 0; i < 220; i += 1) {
-    const x = random(-40, width + 40);
-    const y = random(612, height - 20);
-    const length = random(12, 34);
-    const rise = random(-10, 8);
-    brush.line(x, y, x + length, y + rise);
+/** True when (x, y) is over the river, or within `margin` pixels of its banks. */
+function isInRiver(x, y, margin = 0) {
+  const crossings = [];
+  for (let i = 0; i < RIVER.length; i += 1) {
+    const [x1, y1] = RIVER[i];
+    const [x2, y2] = RIVER[(i + 1) % RIVER.length];
+    if (y1 > y !== y2 > y) crossings.push(x1 + ((y - y1) / (y2 - y1)) * (x2 - x1));
   }
-  brush.noField();
-
-  brush.hatch(22, 14, { rand: 0.18, continuous: false });
-  brush.hatchStyle("marker2", "#6c864f", 0.32);
-  brush.set("2H", "#6d8652", 0.32);
-  brush.noFill();
-  brush.polygon(foregroundPasture);
-  brush.noHatch();
+  return crossings.length > 1 && x > Math.min(...crossings) - margin && x < Math.max(...crossings) + margin;
 }
 
 function drawRiver() {
-  watercolorPolygon(RIVER_SHAPE, "#5b91bb", 164, "#4a7ca1", "HB", 1.1, 0.34, [0.46, 0.22]);
+  paintShape(RIVER, '#7FB0D4', { wash: 235, fill: 190, tint: '#4A86B5', bleed: 0.02, curve: 0.45, outline: ['HB', '#3F6E93', 1.3] });
 
-  brush.set("marker", "#d8ecfb", 0.42);
-  for (let i = 0; i < 18; i += 1) {
-    const y = 500 + i * 21;
-    const x = 888 - i * 10 + random(-6, 8);
-    brush.spline(
-      [
-        [x, y],
-        [x - 28, y + 18, 0.8],
-        [x - 40, y + 42, 0.6]
-      ],
-      0.75
-    );
+  // Highlights curl with the current
+  brush.set('cpencil', '#EAF6FF', 2);
+  for (let i = 0; i < 60; i += 1) {
+    const y = lerp(660, 885, Math.sqrt(random()));
+    const x = random(650, 930);
+    if (!isInRiver(x, y, -14) || !isInRiver(x - 22, y + 12, -8)) continue;
+    brush.spline([[x, y], [x - 10, y + 3, 0.8], [x - 24, y + 12, 0.5]], 0.6);
   }
-
-  noStroke();
-  fill(255, 214, 164, 46);
-  ellipse(834, 718, 114, 172);
-  ellipse(810, 812, 98, 158);
 }
 
+// ---------------------------------------------------------------
+// Cottage: the focal point, so crisp edges and the cleanest lights
+// ---------------------------------------------------------------
 function drawHouse() {
-  const houseX = 292;
-  const houseY = 540;
-  const houseWidth = 178;
-  const houseHeight = 118;
-  const roofPoints = [
-    [houseX - 22, houseY + 12],
-    [houseX + houseWidth / 2, houseY - 56],
-    [houseX + houseWidth + 24, houseY + 12]
-  ];
-  const porchPath = [
-    [356, 660], [402, 686], [444, 742], [478, 808], [500, 900],
-    [408, 900], [390, 830], [364, 760], [332, 700], [306, 672]
-  ];
+  const [x, y, w, h] = [292, 540, 178, 118];
 
-  watercolorPolygon(porchPath, "#cfb284", 90, null, "2H", 0.35, 0.18, [0.18, 0.1]);
+  paintShape(
+    [[356, 656], [402, 686], [444, 742], [478, 808], [506, 940], [398, 940], [386, 830], [360, 760], [336, 700], [352, 656]],
+    '#DCC49A', { wash: 215, fill: 130, tint: '#BC9A66', bleed: 0.05, curve: 0.45 }
+  );
+  paintShape(
+    [[x - 26, y + h], [x + w * 0.5, y + h - 6], [x + w + 40, y + h], [x + w + 16, y + h + 14], [x, y + h + 12]],
+    '#4C5F2E', { wash: 90, fill: 130, bleed: 0.1, curve: 0.4 }
+  );
 
-  brush.fill("#f4e8d3", 208);
-  brush.fillBleed(0.18, "out");
-  brush.fillTexture(0.22, 0.14);
-  brush.set("HB", "#725741", 1.05);
-  brush.rect(houseX, houseY, houseWidth, houseHeight);
-
-  brush.fill("#bf6f52", 220);
-  brush.fillBleed(0.2, "out");
-  brush.fillTexture(0.24, 0.14);
-  brush.set("HB", "#7c4a37", 1.05);
-  brush.polygon(roofPoints);
-
-  brush.fill("#9d6044", 200);
-  brush.set("HB", "#72452f", 0.85);
-  brush.rect(houseX + 126, houseY - 34, 20, 52);
-
-  brush.fill("#f6d899", 188);
-  brush.set("2H", "#7a6242", 0.6);
-  brush.rect(houseX + 28, houseY + 28, 30, 28);
-  brush.rect(houseX + 118, houseY + 28, 30, 28);
-
-  brush.fill("#9a6f4c", 210);
-  brush.set("HB", "#65462d", 0.8);
-  brush.rect(houseX + 72, houseY + 40, 32, 78);
-
-  brush.set("2B", "#694a33", 0.85);
-  brush.line(houseX - 24, houseY + houseHeight + 3, houseX + houseWidth + 26, houseY + houseHeight + 3);
-  brush.noFill();
+  const ink = '#65462D';
+  paintShape(rectangle(x + 126, y - 44, 20, 50), '#9D6044', { wash: 240, fill: 130, bleed: 0.02, outline: ['pen', ink, 0.8] }); // chimney
+  paintShape(rectangle(x, y, w, h), '#F7ECD8', { wash: 250, fill: 90, tint: '#D9BE92', bleed: 0.02, outline: ['pen', ink, 0.9] });
+  paintShape(
+    [[x - 22, y + 12], [x + w / 2, y - 56], [x + w + 24, y + 12]],
+    '#C8775A', { wash: 245, fill: 190, tint: '#A3492F', bleed: 0.02, outline: ['pen', '#7C4A37', 0.9] }
+  );
+  for (const windowX of [x + 24, x + 122]) {
+    paintShape(rectangle(windowX, y + 34, 32, 30), '#FBE3A6', { wash: 250, fill: 110, tint: '#E9A94A', bleed: 0.02, outline: ['pen', ink, 0.8] });
+    brush.set('pen', ink, 0.6);
+    brush.line(windowX + 16, y + 34, windowX + 16, y + 64);
+    brush.line(windowX, y + 49, windowX + 32, y + 49);
+  }
+  paintShape(rectangle(x + 72, y + 44, 32, 74), '#8A5C3C', { wash: 245, fill: 130, bleed: 0.02, outline: ['pen', ink, 0.8] });
+  brush.noStroke();
 }
 
+// ---------------------------------------------------------------
+// Orchard
+// ---------------------------------------------------------------
 function drawOrchard() {
-  drawFruitTree(198, 574, 0.95, "#7ea053", "#d8493a");
-  drawFruitTree(520, 592, 1.08, "#7b9b48", "#cc4333");
-  drawFruitTree(608, 516, 0.82, "#86a851", "#e36d2c");
-  drawFruitTree(938, 594, 0.9, "#74974c", "#d6533b");
+  drawFruitTree(612, 640, 0.82, '#86A851', '#E36D2C');
+  drawFruitTree(1010, 664, 0.9, '#74974C', '#D6533B');
+  drawFruitTree(180, 676, 1, '#7EA053', '#D8493A');
+  drawFruitTree(556, 712, 1.15, '#7B9B48', '#CC4333');
 }
 
-function drawFruitTree(x, y, scaleFactor, canopyColor, fruitColor) {
-  const trunkHeight = 88 * scaleFactor;
-  const canopyClusters = [
-    { x: -34, y: -64, r: 38 },
-    { x: 0, y: -88, r: 46 },
-    { x: 38, y: -58, r: 34 },
-    { x: 12, y: -42, r: 42 }
-  ];
+/**
+ * @param {number} x - Centre of the trunk.
+ * @param {number} y - Foot of the trunk.
+ * @param {number} size - 1 is roughly 140 pixels tall.
+ */
+function drawFruitTree(x, y, size, leaf, fruit) {
+  const at = (dx, dy) => [x + dx * size, y + dy * size];
+  const crown = y - 92 * size;
 
-  brush.fill("#7a5236", 190);
-  brush.set("HB", "#62422d", 0.88);
-  brush.rect(x - 11 * scaleFactor, y - trunkHeight, 22 * scaleFactor, trunkHeight);
+  paintShape([at(-46, 0), at(0, -5), at(54, 1), at(12, 8)], '#4C5F2E', { wash: 60, fill: 130, bleed: 0.14, curve: 0.5 });
+  paintShape(
+    [at(-6, -62), at(6, -62), at(8, -8), at(14, 1), at(-13, 1), at(-8, -8)],
+    '#7A5236', { wash: 235, fill: 130, tint: '#50331F', bleed: 0.02, outline: ['HB', '#50331F', 1] }
+  );
 
-  for (const cluster of canopyClusters) {
-    brush.fill(canopyColor, 172);
-    brush.fillBleed(0.26, "out");
-    brush.fillTexture(0.26, 0.18);
-    brush.set("cpencil", "#5e7341", 0.72);
-    brush.circle(
-      x + cluster.x * scaleFactor,
-      y + cluster.y * scaleFactor,
-      cluster.r * scaleFactor
-    );
+  // Leaf mass, then shade on the lower left and light from the sun on the upper right
+  paintShape(blob(x, crown, 52 * size, 44 * size), leaf, { wash: 205, fill: 190, tint: '#557A33', bleed: 0.07, curve: 0.5 });
+  paintShape(blob(x - 16 * size, crown + 14 * size, 32 * size, 24 * size), '#3F6428', { fill: 180, bleed: 0.12, curve: 0.5 });
+  paintShape(blob(x + 18 * size, crown - 16 * size, 26 * size, 20 * size), '#C6D672', { wash: 70, fill: 130, bleed: 0.12, curve: 0.5 });
+
+  brush.set('cpencil', '#3E5E27', 1.6 * size);
+  for (let i = 0; i < 24; i += 1) {
+    const angle = random(360);
+    const reach = random(0.4, 1.05);
+    const [lx, ly] = [x + 52 * size * reach * cos(angle), crown + 44 * size * reach * sin(angle)];
+    brush.line(lx, ly, lx + random(-6, 6), ly + random(-6, 2));
   }
 
-  // Fruit placement is intentionally sparse to keep the canopies readable at a distance.
-  for (let i = 0; i < 10; i += 1) {
-    brush.fill(fruitColor, 215);
-    brush.set("2H", "#9e3329", 0.24);
-    brush.circle(
-      x + random(-46, 40) * scaleFactor,
-      y + random(-102, -32) * scaleFactor,
-      random(5, 8) * scaleFactor
-    );
+  for (let i = 0; i < 11; i += 1) {
+    const angle = random(360);
+    const reach = Math.sqrt(random()) * 0.85;
+    dab(x + 50 * size * reach * cos(angle), crown + 40 * size * reach * sin(angle), random(3, 4.4) * size, fruit);
   }
-
-  brush.noFill();
-  brush.set("2B", "#5b3f2c", 0.42);
-  brush.line(x, y - trunkHeight + 12, x - 28 * scaleFactor, y - trunkHeight - 34 * scaleFactor);
-  brush.line(x + 2 * scaleFactor, y - trunkHeight + 18, x + 26 * scaleFactor, y - trunkHeight - 24 * scaleFactor);
 }
 
+// ---------------------------------------------------------------
+// Foreground
+// ---------------------------------------------------------------
 function drawFence() {
-  const posts = [
-    [118, 714], [170, 712], [222, 710], [274, 706], [326, 702], [378, 704], [430, 708]
-  ];
-
-  brush.set("marker2", "#d9ccb6", 0.78);
+  const posts = [[62, 716], [112, 712], [170, 715], [219, 709], [276, 706], [322, 701]];
   for (const [x, y] of posts) {
-    brush.line(x, y, x, y + 52);
+    const lean = random(-2, 2);
+    paintShape(
+      [[x - 4 + lean, y], [x + 4 + lean, y - 2], [x + 4, y + 50], [x - 4, y + 50]],
+      '#EFE4D3', { wash: 250, fill: 90, tint: '#B79F7C', bleed: 0.02, outline: ['pen', '#8A7354', 0.6] }
+    );
   }
-
-  brush.set("marker2", "#efe4d3", 0.62);
-  brush.line(96, 730, 450, 718);
-  brush.line(90, 752, 454, 742);
+  for (const [y1, y2] of [[727, 712], [748, 733]]) {
+    paintShape(
+      [[46, y1], [190, (y1 + y2) / 2 - 1], [338, y2], [338, y2 + 6], [190, (y1 + y2) / 2 + 5], [46, y1 + 6]],
+      '#F3EADB', { wash: 250, fill: 80, tint: '#B79F7C', bleed: 0.02, outline: ['pen', '#8A7354', 0.6] }
+    );
+  }
 }
 
+/** Wildflowers grow in drifts, not evenly across the meadow. */
 function drawWildflowers() {
-  const blossomPalette = ["#f5d45d", "#f09062", "#df5f58", "#f7efe1", "#8e9dcc"];
+  const petals = ['#F5D45D', '#F09062', '#DF5F58', '#FBF3E4', '#8E9DCC'];
+  const drifts = [[110, 846], [260, 812], [590, 862], [960, 820], [1120, 868], [1290, 820]];
 
-  for (let i = 0; i < 120; i += 1) {
-    const x = random(24, width - 24);
-    const y = random(752, height - 20);
-    const stemTop = y - random(12, 24);
-    const petalColor = random(blossomPalette);
+  for (const [cx, cy] of drifts) {
+    const main = random(petals); // each drift leans towards one colour
+    for (let i = 0; i < 24; i += 1) {
+      const x = randomGaussian(cx, 62);
+      const y = constrain(randomGaussian(cy, 26), 768, height - 8);
+      if (isInRiver(x, y, 10) || (x > 340 && x < 520)) continue; // keep the river and path clear
+      const top = y - random(11, 22);
+      const headX = x + random(-4, 4);
 
-    brush.set("2H", "#5e7d44", 0.22);
-    brush.line(x, y, x + random(-4, 4), stemTop);
-
-    brush.fill(petalColor, 195);
-    brush.set("2H", petalColor, 0.2);
-    brush.circle(x + random(-4, 4), stemTop, random(3, 6));
+      brush.set('cpencil', '#4F6D35', 1.2);
+      brush.line(x, y, headX, top);
+      dab(headX, top, random(2.6, 4.8), random() < 0.65 ? main : random(petals));
+    }
   }
 }
 
 function drawPaperGrain() {
-  stroke(97, 78, 59, 10);
-  for (let i = 0; i < 1800; i += 1) {
-    point(random(width), random(height));
-  }
-}
-
-function watercolorPolygon(
-  points,
-  fillColor,
-  fillOpacity,
-  outlineColor,
-  outlineBrush = "2B",
-  outlineWeight = 1,
-  bleed = 0.3,
-  texture = [0.3, 0.18]
-) {
-  if (fillColor) {
-    brush.noStroke();
-    brush.fill(fillColor, fillOpacity);
-    brush.fillBleed(bleed, "out");
-    brush.fillTexture(texture[0], texture[1]);
-    brush.polygon(points);
-  }
-
-  if (outlineColor) {
-    brush.noFill();
-    brush.set(outlineBrush, outlineColor, outlineWeight);
-    brush.polygon(points);
-  }
-
-  brush.noFill();
-  brush.noStroke();
-  brush.noHatch();
-}
-
-function activateFallback(reason) {
-  if (fallbackActivated || sceneRendered) {
-    return;
-  }
-
-  fallbackActivated = true;
-  FALLBACK_CANVAS.hidden = false;
-  FALLBACK_CANVAS.dataset.renderMode = "2d-fallback";
-  FALLBACK_CANVAS.dataset.fallbackReason = reason || "unknown";
-
-  const primaryCanvas = document.querySelector("canvas:not(#fallback-canvas)");
-  if (primaryCanvas) {
-    primaryCanvas.remove();
-  }
-
-  renderFallbackScene(FALLBACK_CANVAS);
-}
-
-function renderFallbackScene(canvas) {
-  const ctx = canvas.getContext("2d");
-  const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  const sunGlow = ctx.createRadialGradient(1120, 210, 18, 1120, 210, 230);
-  const riverGradient = ctx.createLinearGradient(640, 470, 840, 900);
-
-  skyGradient.addColorStop(0, "#6ea6d6");
-  skyGradient.addColorStop(0.56, "#f1b06f");
-  skyGradient.addColorStop(1, "#ffe6be");
-  ctx.fillStyle = skyGradient;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  sunGlow.addColorStop(0, "rgba(255, 241, 199, 0.95)");
-  sunGlow.addColorStop(0.35, "rgba(255, 171, 96, 0.5)");
-  sunGlow.addColorStop(1, "rgba(255, 171, 96, 0)");
-  ctx.fillStyle = sunGlow;
-  ctx.beginPath();
-  ctx.arc(1120, 210, 230, 0, Math.PI * 2);
-  ctx.fill();
-
-  drawCloud2D(ctx, 214, 158, 132, 40);
-  drawCloud2D(ctx, 936, 170, 168, 46);
-  drawCloud2D(ctx, 1180, 316, 106, 32);
-
-  drawPolygon2D(ctx, [
-    [-60, 508], [0, 412], [110, 444], [226, 348], [340, 406], [462, 286], [598, 356],
-    [734, 264], [864, 340], [1008, 220], [1152, 316], [1316, 244], [1460, 344], [1460, 560], [-60, 560]
-  ], "#8da4b1", "#5a7280");
-  drawPolygon2D(ctx, [
-    [-60, 574], [0, 500], [126, 540], [242, 440], [356, 494], [470, 388], [614, 452],
-    [746, 372], [884, 456], [1012, 332], [1134, 432], [1274, 376], [1460, 488], [1460, 646], [-60, 646]
-  ], "#738c8f", "#4b6268");
-  drawPolygon2D(ctx, [
-    [-60, 646], [0, 602], [118, 628], [242, 580], [358, 612], [492, 550], [636, 606],
-    [794, 544], [944, 606], [1092, 532], [1234, 602], [1460, 562], [1460, 700], [-60, 700]
-  ], "#69806f", "#4f6256");
-  drawPolygon2D(ctx, [[966, 276], [1010, 240], [1064, 280], [1036, 304], [986, 300]], "rgba(248, 241, 231, 0.95)");
-  drawPolygon2D(ctx, [[442, 340], [470, 308], [506, 334], [486, 362], [452, 358]], "rgba(247, 239, 226, 0.88)");
-
-  drawPolygon2D(ctx, [
-    [-60, 704], [0, 646], [154, 664], [328, 636], [510, 664], [660, 636], [824, 666],
-    [994, 622], [1140, 660], [1296, 646], [1460, 690], [1460, 910], [-60, 910]
-  ], "#9ab56c", "#6f8750");
-  drawPolygon2D(ctx, [
-    [-60, 786], [0, 744], [156, 756], [324, 724], [496, 760], [648, 738], [814, 770],
-    [1016, 724], [1180, 758], [1318, 748], [1460, 774], [1460, 910], [-60, 910]
-  ], "#84a152", "#5f7644");
-
-  riverGradient.addColorStop(0, "#8fc5ea");
-  riverGradient.addColorStop(0.5, "#629bc4");
-  riverGradient.addColorStop(1, "#487ca3");
-  ctx.fillStyle = riverGradient;
-  drawPolygonPath(ctx, RIVER_SHAPE);
-  ctx.fill();
-  ctx.strokeStyle = "#46779e";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(225, 241, 252, 0.7)";
-  ctx.lineWidth = 2.4;
-  for (let i = 0; i < 16; i += 1) {
-    const y = 504 + i * 22;
-    const x = 888 - i * 10;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x - 22, y + 16, x - 42, y + 44);
-    ctx.stroke();
-  }
-
-  drawHouse2D(ctx, 292, 540);
-  drawTree2D(ctx, 198, 574, 0.95, "#7ea053", "#d8493a");
-  drawTree2D(ctx, 520, 592, 1.08, "#7b9b48", "#cc4333");
-  drawTree2D(ctx, 608, 516, 0.82, "#86a851", "#e36d2c");
-  drawTree2D(ctx, 938, 594, 0.9, "#74974c", "#d6533b");
-  drawFence2D(ctx);
-  drawFlowers2D(ctx);
-  drawGrain2D(ctx);
-
-  sceneRendered = true;
-}
-
-function drawPolygon2D(ctx, points, fillStyle, strokeStyle = null) {
-  drawPolygonPath(ctx, points);
-  ctx.fillStyle = fillStyle;
-  ctx.fill();
-
-  if (strokeStyle) {
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-}
-
-function drawPolygonPath(ctx, points) {
-  ctx.beginPath();
-  ctx.moveTo(points[0][0], points[0][1]);
-
-  for (let i = 1; i < points.length; i += 1) {
-    ctx.lineTo(points[i][0], points[i][1]);
-  }
-
-  ctx.closePath();
-}
-
-function drawCloud2D(ctx, x, y, width, height) {
-  ctx.save();
-  ctx.fillStyle = "rgba(255, 247, 239, 0.38)";
-  ctx.beginPath();
-  ctx.ellipse(x, y, width * 0.28, height * 0.48, -0.18, 0, Math.PI * 2);
-  ctx.ellipse(x + width * 0.2, y - height * 0.12, width * 0.26, height * 0.44, 0.08, 0, Math.PI * 2);
-  ctx.ellipse(x - width * 0.22, y + height * 0.04, width * 0.24, height * 0.4, 0.14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawHouse2D(ctx, x, y) {
-  ctx.save();
-  ctx.fillStyle = "rgba(207, 178, 132, 0.52)";
-  drawPolygonPath(ctx, [
-    [356, 660], [402, 686], [444, 742], [478, 808], [500, 900],
-    [408, 900], [390, 830], [364, 760], [332, 700], [306, 672]
-  ]);
-  ctx.fill();
-
-  ctx.fillStyle = "#f4e8d3";
-  ctx.strokeStyle = "#725741";
-  ctx.lineWidth = 3;
-  ctx.fillRect(x, y, 178, 118);
-  ctx.strokeRect(x, y, 178, 118);
-
-  drawPolygonPath(ctx, [[x - 22, y + 12], [x + 89, y - 56], [x + 202, y + 12]]);
-  ctx.fillStyle = "#bf6f52";
-  ctx.fill();
-  ctx.strokeStyle = "#7c4a37";
-  ctx.stroke();
-
-  ctx.fillStyle = "#9d6044";
-  ctx.fillRect(x + 126, y - 34, 20, 52);
-  ctx.strokeStyle = "#72452f";
-  ctx.strokeRect(x + 126, y - 34, 20, 52);
-
-  ctx.fillStyle = "#f6d899";
-  ctx.strokeStyle = "#7a6242";
-  ctx.fillRect(x + 28, y + 28, 30, 28);
-  ctx.strokeRect(x + 28, y + 28, 30, 28);
-  ctx.fillRect(x + 118, y + 28, 30, 28);
-  ctx.strokeRect(x + 118, y + 28, 30, 28);
-
-  ctx.fillStyle = "#9a6f4c";
-  ctx.strokeStyle = "#65462d";
-  ctx.fillRect(x + 72, y + 40, 32, 78);
-  ctx.strokeRect(x + 72, y + 40, 32, 78);
-  ctx.restore();
-}
-
-function drawTree2D(ctx, x, y, scaleFactor, canopyColor, fruitColor) {
-  ctx.save();
-  const canopyClusters = [
-    { x: -34, y: -64, r: 38 },
-    { x: 0, y: -88, r: 46 },
-    { x: 38, y: -58, r: 34 },
-    { x: 12, y: -42, r: 42 }
-  ];
-
-  ctx.fillStyle = "#7a5236";
-  ctx.fillRect(x - 11 * scaleFactor, y - 88 * scaleFactor, 22 * scaleFactor, 88 * scaleFactor);
-
-  for (const cluster of canopyClusters) {
-    ctx.beginPath();
-    ctx.fillStyle = canopyColor;
-    ctx.arc(
-      x + cluster.x * scaleFactor,
-      y + cluster.y * scaleFactor,
-      cluster.r * scaleFactor,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  }
-
-  ctx.fillStyle = fruitColor;
-  for (let i = 0; i < 10; i += 1) {
-    const fx = x + Math.sin(i * 1.7 + scaleFactor) * 34 * scaleFactor;
-    const fy = y - 92 * scaleFactor + (i % 5) * 12 * scaleFactor;
-    ctx.beginPath();
-    ctx.arc(fx, fy, 3.8 * scaleFactor, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawFence2D(ctx) {
-  const posts = [
-    [118, 714], [170, 712], [222, 710], [274, 706], [326, 702], [378, 704], [430, 708]
-  ];
-
-  ctx.save();
-  ctx.strokeStyle = "#efe4d3";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-
-  for (const [x, y] of posts) {
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x, y + 52);
-    ctx.stroke();
-  }
-
-  ctx.beginPath();
-  ctx.moveTo(96, 730);
-  ctx.lineTo(450, 718);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(90, 752);
-  ctx.lineTo(454, 742);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawFlowers2D(ctx) {
-  const blossomPalette = ["#f5d45d", "#f09062", "#df5f58", "#f7efe1", "#8e9dcc"];
-
-  ctx.save();
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 120; i += 1) {
-    const x = 24 + ((i * 41) % (canvasWidth(ctx) - 48));
-    const y = 760 + ((i * 17) % 120);
-    const stemTop = y - 12 - (i % 14);
-    const blossomColor = blossomPalette[i % blossomPalette.length];
-
-    ctx.strokeStyle = "#5e7d44";
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + ((i % 3) - 1) * 3, stemTop);
-    ctx.stroke();
-
-    ctx.fillStyle = blossomColor;
-    ctx.beginPath();
-    ctx.arc(x + ((i % 5) - 2), stemTop, 3 + (i % 4) * 0.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawGrain2D(ctx) {
-  ctx.save();
-  ctx.fillStyle = "rgba(97, 78, 59, 0.08)";
-  for (let i = 0; i < 1400; i += 1) {
-    const x = (i * 37) % canvasWidth(ctx);
-    const y = (i * 61) % canvasHeight(ctx);
-    ctx.fillRect(x, y, 1, 1);
-  }
-  ctx.restore();
-}
-
-function canvasWidth(ctx) {
-  return ctx.canvas.width;
-}
-
-function canvasHeight(ctx) {
-  return ctx.canvas.height;
+  stroke(97, 78, 59, 14);
+  for (let i = 0; i < 1800; i += 1) point(random(width), random(height));
+  noStroke();
 }
 </script>
 </body>
