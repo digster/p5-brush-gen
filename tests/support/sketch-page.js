@@ -76,11 +76,15 @@ export async function openSketch(page, name) {
 /** The canvases a visitor can actually see (p5 keeps hidden helper canvases around). */
 export const visibleCanvases = (page) => page.locator('canvas:visible');
 
-/** The finished painting as PNG bytes at full canvas resolution. */
-export async function readPainting(page) {
+/**
+ * The finished painting at full canvas resolution, as encoded image bytes.
+ * @param {string} [type] - Image MIME type.
+ * @param {number} [quality] - 0 to 1, for lossy types only.
+ */
+export async function readPainting(page, type = 'image/png', quality) {
   const dataUrl = await visibleCanvases(page)
     .first()
-    .evaluate((canvas) => canvas.toDataURL('image/png'));
+    .evaluate((canvas, options) => canvas.toDataURL(...options), [type, quality]);
   return Buffer.from(dataUrl.split(',')[1], 'base64');
 }
 
