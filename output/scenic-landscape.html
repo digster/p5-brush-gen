@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>p5.brush - Scenic Landscape</title>
+  <script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5.brush@2.0.0-beta"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --frame-shadow: rgba(89, 58, 26, 0.24);
+      --page-top: #f3dfc6;
+      --page-bottom: #f7efe4;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at top, rgba(255, 246, 231, 0.9), rgba(255, 246, 231, 0) 40%),
+        linear-gradient(180deg, var(--page-top), var(--page-bottom));
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    canvas {
+      display: block;
+      width: auto !important;
+      height: auto !important;
+      max-width: min(100vw - 40px, 1400px);
+      max-height: calc(100vh - 40px);
+      border-radius: 14px;
+      box-shadow: 0 22px 55px var(--frame-shadow);
+    }
+  </style>
+</head>
+<body>
+<canvas id="fallback-canvas" width="1400" height="900" hidden aria-label="Scenic landscape fallback canvas"></canvas>
+<script>
+const SCENE_SEED = 42;
+const FALLBACK_CANVAS = document.getElementById("fallback-canvas");
+const RIVER_SHAPE = [
+  [946, 480],
+  [918, 532],
+  [876, 598],
+  [840, 662],
+  [818, 734],
+  [812, 808],
+  [830, 900],
+  [674, 900],
+  [692, 818],
+  [712, 740],
+  [738, 670],
+  [774, 606],
+  [824, 540],
+  [874, 480]
+];
+let sceneRendered = false;
+let fallbackActivated = false;
+
+window.setTimeout(() => {
+  if (!sceneRendered) {
+    activateFallback("Primary renderer did not initialize.");
+  }
+}, 1800);
+
+function setup() {
+  try {
+    createCanvas(1400, 900, WEBGL);
+    pixelDensity(Math.min(window.devicePixelRatio || 1, 2));
+    brush.load();
+
+    randomSeed(SCENE_SEED);
+    noiseSeed(SCENE_SEED);
+    angleMode(DEGREES);
+
+    background(247, 241, 232);
+    translate(-width / 2, -height / 2);
+
+    // Establish a luminous evening sky before the watercolor layers go down.
+    drawSkyGradient();
+    drawCloudVeils();
+    drawSunGlow();
+
+    // Build depth from the horizon forward with cooler distant ranges first.
+    drawMountainRanges();
+    drawPastureLayers();
+    drawRiver();
+
+    // Add the human-scale narrative elements after the land masses are placed.
+    drawHouse();
+    drawOrchard();
+    drawFence();
+    drawWildflowers();
+    drawPaperGrain();
+
+    sceneRendered = true;
+    FALLBACK_CANVAS.hidden = true;
+    noLoop();
+  } catch (error) {
+    activateFallback(error.message);
+  }
+}
+
+function drawSkyGradient() {
+  const topColor = color(114, 167, 214);
+  const middleColor = color(242, 181, 118);
+  const horizonColor = color(255, 229, 193);
+
+  for (let y = 0; y < height; y += 2) {
+    const t = y / height;
+    const shade = t < 0.62
+      ? lerpColor(topColor, middleColor, Math.pow(t / 0.62, 1.1))
+      : lerpColor(middleColor, horizonColor, Math.pow((t - 0.62) / 0.38, 0.9));
+
+    stroke(shade);
+    line(0, y, width, y);
+  }
+}
+
+function drawCloudVeils() {
+  const cloudBands = [
+    [[160, 124], [328, 112], [448, 150], [414, 196], [240, 214], [132, 178]],
+    [[770, 138], [948, 116], [1096, 146], [1138, 206], [976, 232], [814, 198]],
+    [[1044, 278], [1180, 254], [1280, 278], [1316, 326], [1202, 356], [1066, 332]]
+  ];
+
+  for (const points of cloudBands) {
+    watercolorPolygon(points, "#fff7ef", 36, null, "2H", 0.5, 0.25, [0.25, 0.12]);
+  }
+}
+
+function drawSunGlow() {
+  const sunX = 1120;
+  const sunY = 205;
+  const glowRadii = [290, 210, 136];
+  const glowColors = [
+    [255, 199, 110, 32],
+    [255, 170, 92, 44],
+    [255, 144, 82, 66]
+  ];
+
+  noStroke();
+  for (let i = 0; i < glowRadii.length; i += 1) {
+    fill(...glowColors[i]);
+    ellipse(sunX, sunY, glowRadii[i], glowRadii[i]);
+  }
+
+  fill(255, 138, 79, 108);
+  ellipse(sunX, sunY, 92, 92);
+  fill(255, 208, 153, 188);
+  ellipse(sunX, sunY, 74, 74);
+
+  watercolorPolygon(
+    [[1020, 314], [1120, 286], [1238, 316], [1216, 364], [1114, 388], [1018, 354]],
+    "#ffd7a8",
+    42,
+    null,
+    "2H",
+    0.45,
+    0.22,
+    [0.22, 0.14]
+  );
+}
+
+function drawMountainRanges() {
+  const distantRange = [
+    [-50, 498], [0, 412], [110, 444], [226, 348], [340, 406], [462, 286], [598, 356],
+    [734, 264], [864, 340], [1008, 220], [1152, 316], [1316, 244], [1450, 344], [1450, 560], [-50, 560]
+  ];
+  const midRange = [
+    [-50, 572], [0, 500], [126, 540], [242, 440], [356, 494], [470, 388], [614, 452],
+    [746, 372], [884, 456], [1012, 332], [1134, 432], [1274, 376], [1450, 488], [1450, 646], [-50, 646]
+  ];
+  const ridgeShadow = [
+    [-50, 646], [0, 602], [118, 628], [242, 580], [358, 612], [492, 550], [636, 606],
+    [794, 544], [944, 606], [1092, 532], [1234, 602], [1450, 562], [1450, 700], [-50, 700]
+  ];
+
+  watercolorPolygon(distantRange, "#8da4b1", 122, "#59707f", "2H", 1.2, 0.38, [0.42, 0.22]);
+  watercolorPolygon(midRange, "#738c8f", 144, "#4d646d", "HB", 1.35, 0.34, [0.46, 0.24]);
+  watercolorPolygon(ridgeShadow, "#69806f", 154, "#4f6456", "HB", 1.25, 0.32, [0.4, 0.2]);
+
+  watercolorPolygon([[966, 276], [1010, 240], [1064, 280], [1036, 304], [986, 300]], "#f8f1e7", 160, null, "2H", 0.3, 0.12, [0.1, 0.05]);
+  watercolorPolygon([[442, 340], [470, 308], [506, 334], [486, 362], [452, 358]], "#f7efe2", 140, null, "2H", 0.3, 0.12, [0.1, 0.05]);
+
+  brush.hatch(18, 145, { rand: 0.12, continuous: false });
+  brush.hatchStyle("rotring", "#5e7180", 0.45);
+  brush.noFill();
+  brush.set("2H", "#5b6d7a", 0.5);
+  brush.polygon(distantRange);
+  brush.noHatch();
+
+  brush.hatch(16, 150, { rand: 0.16, continuous: false });
+  brush.hatchStyle("rotring", "#4f625f", 0.48);
+  brush.noFill();
+  brush.set("2H", "#50615a", 0.55);
+  brush.polygon(midRange);
+  brush.noHatch();
+}
+
+function drawPastureLayers() {
+  const upperPasture = [
+    [-50, 704], [0, 646], [154, 664], [328, 636], [510, 664], [660, 636], [824, 666],
+    [994, 622], [1140, 660], [1296, 646], [1450, 690], [1450, 902], [-50, 902]
+  ];
+  const foregroundPasture = [
+    [-50, 786], [0, 744], [156, 756], [324, 724], [496, 760], [648, 738], [814, 770],
+    [1016, 724], [1180, 758], [1318, 748], [1450, 774], [1450, 902], [-50, 902]
+  ];
+  const riverBank = [
+    [686, 726], [724, 656], [764, 618], [822, 614], [866, 644], [874, 688],
+    [850, 728], [810, 756], [758, 768], [718, 758]
+  ];
+
+  watercolorPolygon(upperPasture, "#9ab56c", 174, "#6f8750", "HB", 1.05, 0.28, [0.35, 0.22]);
+  watercolorPolygon(foregroundPasture, "#84a152", 178, "#607443", "HB", 1.0, 0.22, [0.34, 0.2]);
+  watercolorPolygon(riverBank, "#b8c98d", 118, null, "2H", 0.4, 0.24, [0.22, 0.14]);
+
+  // Short directional strokes suggest wind moving through the grass without cluttering the scene.
+  brush.wiggle(2);
+  brush.set("cpencil", "#648049", 0.48);
+  for (let i = 0; i < 220; i += 1) {
+    const x = random(-40, width + 40);
+    const y = random(612, height - 20);
+    const length = random(12, 34);
+    const rise = random(-10, 8);
+    brush.line(x, y, x + length, y + rise);
+  }
+  brush.noField();
+
+  brush.hatch(22, 14, { rand: 0.18, continuous: false });
+  brush.hatchStyle("marker2", "#6c864f", 0.32);
+  brush.set("2H", "#6d8652", 0.32);
+  brush.noFill();
+  brush.polygon(foregroundPasture);
+  brush.noHatch();
+}
+
+function drawRiver() {
+  watercolorPolygon(RIVER_SHAPE, "#5b91bb", 164, "#4a7ca1", "HB", 1.1, 0.34, [0.46, 0.22]);
+
+  brush.set("marker", "#d8ecfb", 0.42);
+  for (let i = 0; i < 18; i += 1) {
+    const y = 500 + i * 21;
+    const x = 888 - i * 10 + random(-6, 8);
+    brush.spline(
+      [
+        [x, y],
+        [x - 28, y + 18, 0.8],
+        [x - 40, y + 42, 0.6]
+      ],
+      0.75
+    );
+  }
+
+  noStroke();
+  fill(255, 214, 164, 46);
+  ellipse(834, 718, 114, 172);
+  ellipse(810, 812, 98, 158);
+}
+
+function drawHouse() {
+  const houseX = 292;
+  const houseY = 540;
+  const houseWidth = 178;
+  const houseHeight = 118;
+  const roofPoints = [
+    [houseX - 22, houseY + 12],
+    [houseX + houseWidth / 2, houseY - 56],
+    [houseX + houseWidth + 24, houseY + 12]
+  ];
+  const porchPath = [
+    [356, 660], [402, 686], [444, 742], [478, 808], [500, 900],
+    [408, 900], [390, 830], [364, 760], [332, 700], [306, 672]
+  ];
+
+  watercolorPolygon(porchPath, "#cfb284", 90, null, "2H", 0.35, 0.18, [0.18, 0.1]);
+
+  brush.fill("#f4e8d3", 208);
+  brush.fillBleed(0.18, "out");
+  brush.fillTexture(0.22, 0.14);
+  brush.set("HB", "#725741", 1.05);
+  brush.rect(houseX, houseY, houseWidth, houseHeight);
+
+  brush.fill("#bf6f52", 220);
+  brush.fillBleed(0.2, "out");
+  brush.fillTexture(0.24, 0.14);
+  brush.set("HB", "#7c4a37", 1.05);
+  brush.polygon(roofPoints);
+
+  brush.fill("#9d6044", 200);
+  brush.set("HB", "#72452f", 0.85);
+  brush.rect(houseX + 126, houseY - 34, 20, 52);
+
+  brush.fill("#f6d899", 188);
+  brush.set("2H", "#7a6242", 0.6);
+  brush.rect(houseX + 28, houseY + 28, 30, 28);
+  brush.rect(houseX + 118, houseY + 28, 30, 28);
+
+  brush.fill("#9a6f4c", 210);
+  brush.set("HB", "#65462d", 0.8);
+  brush.rect(houseX + 72, houseY + 40, 32, 78);
+
+  brush.set("2B", "#694a33", 0.85);
+  brush.line(houseX - 24, houseY + houseHeight + 3, houseX + houseWidth + 26, houseY + houseHeight + 3);
+  brush.noFill();
+}
+
+function drawOrchard() {
+  drawFruitTree(198, 574, 0.95, "#7ea053", "#d8493a");
+  drawFruitTree(520, 592, 1.08, "#7b9b48", "#cc4333");
+  drawFruitTree(608, 516, 0.82, "#86a851", "#e36d2c");
+  drawFruitTree(938, 594, 0.9, "#74974c", "#d6533b");
+}
+
+function drawFruitTree(x, y, scaleFactor, canopyColor, fruitColor) {
+  const trunkHeight = 88 * scaleFactor;
+  const canopyClusters = [
+    { x: -34, y: -64, r: 38 },
+    { x: 0, y: -88, r: 46 },
+    { x: 38, y: -58, r: 34 },
+    { x: 12, y: -42, r: 42 }
+  ];
+
+  brush.fill("#7a5236", 190);
+  brush.set("HB", "#62422d", 0.88);
+  brush.rect(x - 11 * scaleFactor, y - trunkHeight, 22 * scaleFactor, trunkHeight);
+
+  for (const cluster of canopyClusters) {
+    brush.fill(canopyColor, 172);
+    brush.fillBleed(0.26, "out");
+    brush.fillTexture(0.26, 0.18);
+    brush.set("cpencil", "#5e7341", 0.72);
+    brush.circle(
+      x + cluster.x * scaleFactor,
+      y + cluster.y * scaleFactor,
+      cluster.r * scaleFactor
+    );
+  }
+
+  // Fruit placement is intentionally sparse to keep the canopies readable at a distance.
+  for (let i = 0; i < 10; i += 1) {
+    brush.fill(fruitColor, 215);
+    brush.set("2H", "#9e3329", 0.24);
+    brush.circle(
+      x + random(-46, 40) * scaleFactor,
+      y + random(-102, -32) * scaleFactor,
+      random(5, 8) * scaleFactor
+    );
+  }
+
+  brush.noFill();
+  brush.set("2B", "#5b3f2c", 0.42);
+  brush.line(x, y - trunkHeight + 12, x - 28 * scaleFactor, y - trunkHeight - 34 * scaleFactor);
+  brush.line(x + 2 * scaleFactor, y - trunkHeight + 18, x + 26 * scaleFactor, y - trunkHeight - 24 * scaleFactor);
+}
+
+function drawFence() {
+  const posts = [
+    [118, 714], [170, 712], [222, 710], [274, 706], [326, 702], [378, 704], [430, 708]
+  ];
+
+  brush.set("marker2", "#d9ccb6", 0.78);
+  for (const [x, y] of posts) {
+    brush.line(x, y, x, y + 52);
+  }
+
+  brush.set("marker2", "#efe4d3", 0.62);
+  brush.line(96, 730, 450, 718);
+  brush.line(90, 752, 454, 742);
+}
+
+function drawWildflowers() {
+  const blossomPalette = ["#f5d45d", "#f09062", "#df5f58", "#f7efe1", "#8e9dcc"];
+
+  for (let i = 0; i < 120; i += 1) {
+    const x = random(24, width - 24);
+    const y = random(752, height - 20);
+    const stemTop = y - random(12, 24);
+    const petalColor = random(blossomPalette);
+
+    brush.set("2H", "#5e7d44", 0.22);
+    brush.line(x, y, x + random(-4, 4), stemTop);
+
+    brush.fill(petalColor, 195);
+    brush.set("2H", petalColor, 0.2);
+    brush.circle(x + random(-4, 4), stemTop, random(3, 6));
+  }
+}
+
+function drawPaperGrain() {
+  stroke(97, 78, 59, 10);
+  for (let i = 0; i < 1800; i += 1) {
+    point(random(width), random(height));
+  }
+}
+
+function watercolorPolygon(
+  points,
+  fillColor,
+  fillOpacity,
+  outlineColor,
+  outlineBrush = "2B",
+  outlineWeight = 1,
+  bleed = 0.3,
+  texture = [0.3, 0.18]
+) {
+  if (fillColor) {
+    brush.noStroke();
+    brush.fill(fillColor, fillOpacity);
+    brush.fillBleed(bleed, "out");
+    brush.fillTexture(texture[0], texture[1]);
+    brush.polygon(points);
+  }
+
+  if (outlineColor) {
+    brush.noFill();
+    brush.set(outlineBrush, outlineColor, outlineWeight);
+    brush.polygon(points);
+  }
+
+  brush.noFill();
+  brush.noStroke();
+  brush.noHatch();
+}
+
+function activateFallback(reason) {
+  if (fallbackActivated || sceneRendered) {
+    return;
+  }
+
+  fallbackActivated = true;
+  FALLBACK_CANVAS.hidden = false;
+  FALLBACK_CANVAS.dataset.renderMode = "2d-fallback";
+  FALLBACK_CANVAS.dataset.fallbackReason = reason || "unknown";
+
+  const primaryCanvas = document.querySelector("canvas:not(#fallback-canvas)");
+  if (primaryCanvas) {
+    primaryCanvas.remove();
+  }
+
+  renderFallbackScene(FALLBACK_CANVAS);
+}
+
+function renderFallbackScene(canvas) {
+  const ctx = canvas.getContext("2d");
+  const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  const sunGlow = ctx.createRadialGradient(1120, 210, 18, 1120, 210, 230);
+  const riverGradient = ctx.createLinearGradient(640, 470, 840, 900);
+
+  skyGradient.addColorStop(0, "#6ea6d6");
+  skyGradient.addColorStop(0.56, "#f1b06f");
+  skyGradient.addColorStop(1, "#ffe6be");
+  ctx.fillStyle = skyGradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  sunGlow.addColorStop(0, "rgba(255, 241, 199, 0.95)");
+  sunGlow.addColorStop(0.35, "rgba(255, 171, 96, 0.5)");
+  sunGlow.addColorStop(1, "rgba(255, 171, 96, 0)");
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(1120, 210, 230, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawCloud2D(ctx, 214, 158, 132, 40);
+  drawCloud2D(ctx, 936, 170, 168, 46);
+  drawCloud2D(ctx, 1180, 316, 106, 32);
+
+  drawPolygon2D(ctx, [
+    [-60, 508], [0, 412], [110, 444], [226, 348], [340, 406], [462, 286], [598, 356],
+    [734, 264], [864, 340], [1008, 220], [1152, 316], [1316, 244], [1460, 344], [1460, 560], [-60, 560]
+  ], "#8da4b1", "#5a7280");
+  drawPolygon2D(ctx, [
+    [-60, 574], [0, 500], [126, 540], [242, 440], [356, 494], [470, 388], [614, 452],
+    [746, 372], [884, 456], [1012, 332], [1134, 432], [1274, 376], [1460, 488], [1460, 646], [-60, 646]
+  ], "#738c8f", "#4b6268");
+  drawPolygon2D(ctx, [
+    [-60, 646], [0, 602], [118, 628], [242, 580], [358, 612], [492, 550], [636, 606],
+    [794, 544], [944, 606], [1092, 532], [1234, 602], [1460, 562], [1460, 700], [-60, 700]
+  ], "#69806f", "#4f6256");
+  drawPolygon2D(ctx, [[966, 276], [1010, 240], [1064, 280], [1036, 304], [986, 300]], "rgba(248, 241, 231, 0.95)");
+  drawPolygon2D(ctx, [[442, 340], [470, 308], [506, 334], [486, 362], [452, 358]], "rgba(247, 239, 226, 0.88)");
+
+  drawPolygon2D(ctx, [
+    [-60, 704], [0, 646], [154, 664], [328, 636], [510, 664], [660, 636], [824, 666],
+    [994, 622], [1140, 660], [1296, 646], [1460, 690], [1460, 910], [-60, 910]
+  ], "#9ab56c", "#6f8750");
+  drawPolygon2D(ctx, [
+    [-60, 786], [0, 744], [156, 756], [324, 724], [496, 760], [648, 738], [814, 770],
+    [1016, 724], [1180, 758], [1318, 748], [1460, 774], [1460, 910], [-60, 910]
+  ], "#84a152", "#5f7644");
+
+  riverGradient.addColorStop(0, "#8fc5ea");
+  riverGradient.addColorStop(0.5, "#629bc4");
+  riverGradient.addColorStop(1, "#487ca3");
+  ctx.fillStyle = riverGradient;
+  drawPolygonPath(ctx, RIVER_SHAPE);
+  ctx.fill();
+  ctx.strokeStyle = "#46779e";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(225, 241, 252, 0.7)";
+  ctx.lineWidth = 2.4;
+  for (let i = 0; i < 16; i += 1) {
+    const y = 504 + i * 22;
+    const x = 888 - i * 10;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x - 22, y + 16, x - 42, y + 44);
+    ctx.stroke();
+  }
+
+  drawHouse2D(ctx, 292, 540);
+  drawTree2D(ctx, 198, 574, 0.95, "#7ea053", "#d8493a");
+  drawTree2D(ctx, 520, 592, 1.08, "#7b9b48", "#cc4333");
+  drawTree2D(ctx, 608, 516, 0.82, "#86a851", "#e36d2c");
+  drawTree2D(ctx, 938, 594, 0.9, "#74974c", "#d6533b");
+  drawFence2D(ctx);
+  drawFlowers2D(ctx);
+  drawGrain2D(ctx);
+
+  sceneRendered = true;
+}
+
+function drawPolygon2D(ctx, points, fillStyle, strokeStyle = null) {
+  drawPolygonPath(ctx, points);
+  ctx.fillStyle = fillStyle;
+  ctx.fill();
+
+  if (strokeStyle) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function drawPolygonPath(ctx, points) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+
+  ctx.closePath();
+}
+
+function drawCloud2D(ctx, x, y, width, height) {
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 247, 239, 0.38)";
+  ctx.beginPath();
+  ctx.ellipse(x, y, width * 0.28, height * 0.48, -0.18, 0, Math.PI * 2);
+  ctx.ellipse(x + width * 0.2, y - height * 0.12, width * 0.26, height * 0.44, 0.08, 0, Math.PI * 2);
+  ctx.ellipse(x - width * 0.22, y + height * 0.04, width * 0.24, height * 0.4, 0.14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHouse2D(ctx, x, y) {
+  ctx.save();
+  ctx.fillStyle = "rgba(207, 178, 132, 0.52)";
+  drawPolygonPath(ctx, [
+    [356, 660], [402, 686], [444, 742], [478, 808], [500, 900],
+    [408, 900], [390, 830], [364, 760], [332, 700], [306, 672]
+  ]);
+  ctx.fill();
+
+  ctx.fillStyle = "#f4e8d3";
+  ctx.strokeStyle = "#725741";
+  ctx.lineWidth = 3;
+  ctx.fillRect(x, y, 178, 118);
+  ctx.strokeRect(x, y, 178, 118);
+
+  drawPolygonPath(ctx, [[x - 22, y + 12], [x + 89, y - 56], [x + 202, y + 12]]);
+  ctx.fillStyle = "#bf6f52";
+  ctx.fill();
+  ctx.strokeStyle = "#7c4a37";
+  ctx.stroke();
+
+  ctx.fillStyle = "#9d6044";
+  ctx.fillRect(x + 126, y - 34, 20, 52);
+  ctx.strokeStyle = "#72452f";
+  ctx.strokeRect(x + 126, y - 34, 20, 52);
+
+  ctx.fillStyle = "#f6d899";
+  ctx.strokeStyle = "#7a6242";
+  ctx.fillRect(x + 28, y + 28, 30, 28);
+  ctx.strokeRect(x + 28, y + 28, 30, 28);
+  ctx.fillRect(x + 118, y + 28, 30, 28);
+  ctx.strokeRect(x + 118, y + 28, 30, 28);
+
+  ctx.fillStyle = "#9a6f4c";
+  ctx.strokeStyle = "#65462d";
+  ctx.fillRect(x + 72, y + 40, 32, 78);
+  ctx.strokeRect(x + 72, y + 40, 32, 78);
+  ctx.restore();
+}
+
+function drawTree2D(ctx, x, y, scaleFactor, canopyColor, fruitColor) {
+  ctx.save();
+  const canopyClusters = [
+    { x: -34, y: -64, r: 38 },
+    { x: 0, y: -88, r: 46 },
+    { x: 38, y: -58, r: 34 },
+    { x: 12, y: -42, r: 42 }
+  ];
+
+  ctx.fillStyle = "#7a5236";
+  ctx.fillRect(x - 11 * scaleFactor, y - 88 * scaleFactor, 22 * scaleFactor, 88 * scaleFactor);
+
+  for (const cluster of canopyClusters) {
+    ctx.beginPath();
+    ctx.fillStyle = canopyColor;
+    ctx.arc(
+      x + cluster.x * scaleFactor,
+      y + cluster.y * scaleFactor,
+      cluster.r * scaleFactor,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  ctx.fillStyle = fruitColor;
+  for (let i = 0; i < 10; i += 1) {
+    const fx = x + Math.sin(i * 1.7 + scaleFactor) * 34 * scaleFactor;
+    const fy = y - 92 * scaleFactor + (i % 5) * 12 * scaleFactor;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 3.8 * scaleFactor, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawFence2D(ctx) {
+  const posts = [
+    [118, 714], [170, 712], [222, 710], [274, 706], [326, 702], [378, 704], [430, 708]
+  ];
+
+  ctx.save();
+  ctx.strokeStyle = "#efe4d3";
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+
+  for (const [x, y] of posts) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + 52);
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(96, 730);
+  ctx.lineTo(450, 718);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(90, 752);
+  ctx.lineTo(454, 742);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFlowers2D(ctx) {
+  const blossomPalette = ["#f5d45d", "#f09062", "#df5f58", "#f7efe1", "#8e9dcc"];
+
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 120; i += 1) {
+    const x = 24 + ((i * 41) % (canvasWidth(ctx) - 48));
+    const y = 760 + ((i * 17) % 120);
+    const stemTop = y - 12 - (i % 14);
+    const blossomColor = blossomPalette[i % blossomPalette.length];
+
+    ctx.strokeStyle = "#5e7d44";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + ((i % 3) - 1) * 3, stemTop);
+    ctx.stroke();
+
+    ctx.fillStyle = blossomColor;
+    ctx.beginPath();
+    ctx.arc(x + ((i % 5) - 2), stemTop, 3 + (i % 4) * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawGrain2D(ctx) {
+  ctx.save();
+  ctx.fillStyle = "rgba(97, 78, 59, 0.08)";
+  for (let i = 0; i < 1400; i += 1) {
+    const x = (i * 37) % canvasWidth(ctx);
+    const y = (i * 61) % canvasHeight(ctx);
+    ctx.fillRect(x, y, 1, 1);
+  }
+  ctx.restore();
+}
+
+function canvasWidth(ctx) {
+  return ctx.canvas.width;
+}
+
+function canvasHeight(ctx) {
+  return ctx.canvas.height;
+}
+</script>
+</body>
+</html>

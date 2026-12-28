@@ -1,0 +1,24 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node (if dependencies added later)
+node_modules/
+package-lock.json
+
+# Screenshots from testing
+*.png
+*.jpeg
+!output/**/*.png
+
+# Env
+.env
+
+#
+.playwright-mcp
