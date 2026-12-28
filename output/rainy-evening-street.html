@@ -50,9 +50,10 @@ const LAMP = { x: 742, y: 300 };
 const LIGHT = { pale: '#FFE9A8', gold: '#F9C74F', amber: '#EE9A3A', ember: '#D97B2B' };
 
 function setup() {
-  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
-  pixelDensity(Math.min(window.devicePixelRatio, 2));
   const canvas = createCanvas(1200, 900, WEBGL);
+  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
+  // Must come after createCanvas(), which resets the density to the screen's own.
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
   canvas.attribute('role', 'img');
   canvas.attribute(
     'aria-label',

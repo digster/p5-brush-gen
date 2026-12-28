@@ -64,6 +64,15 @@ for (const name of SKETCHES) {
       }
     });
 
+    test('caps the canvas at 2x on very dense phone screens', async ({ browser }) => {
+      const phone = await browser.newPage({ viewport: VIEWPORTS.phone, deviceScaleFactor: 3 });
+      const { problems: phoneProblems } = await openSketch(phone, name);
+      const density = await visibleCanvases(phone).first().evaluate((canvas) => canvas.width / window.width);
+      await phone.close();
+      expect(phoneProblems).toEqual([]);
+      expect(density).toBe(2);
+    });
+
     test('paints the same picture on every load', async ({ browser }) => {
       const second = await browser.newPage();
       await openSketch(second, name);

@@ -49,9 +49,10 @@ const OAK = { x: 780, ground: 540 };
 const SUN = { x: 1010, y: 205 };
 
 function setup() {
-  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
-  pixelDensity(Math.min(window.devicePixelRatio, 2));
   const canvas = createCanvas(1200, 800, WEBGL);
+  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
+  // Must come after createCanvas(), which resets the density to the screen's own.
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
   canvas.attribute('role', 'img');
   canvas.attribute(
     'aria-label',
