@@ -2,64 +2,71 @@
 
 ## Overview
 
-This project is a collection of standalone HTML files, each containing a complete generative art sketch. No build system, no dependencies beyond CDN-loaded libraries.
+A collection of standalone generative art sketches. Each file in `output/` is a complete web page: HTML, CSS and one p5.js sketch, with p5.js and p5.brush loaded from a CDN. There is no build step and no code shared between sketches.
+
+Around them sit a static gallery page and a test suite. Neither is needed to view a sketch.
 
 ## Structure
 
 ```
-p5-brush/
-├── output/              # Generated artwork HTML files
-│   └── *.html           # Each file is self-contained (JS + CSS + HTML)
-├── ARCHITECTURE.md
-├── CLAUDE.md
-├── PROMPT.md            # Log of generation prompts
-├── README.md
-└── LICENSE
+p5-brush-gen/
+├── index.html               # Gallery page, hand-written
+├── output/
+│   ├── *.html               # One standalone sketch per file
+│   └── thumbnails/*.jpg     # Painted by scripts/thumbnails.js, never edited by hand
+├── tests/
+│   ├── sketches.spec.js     # Paints each sketch in Chromium and inspects the result
+│   ├── compositions.js      # What must be recognisable in each picture
+│   ├── collection.spec.js   # Versions, seeds, gallery entries (no browser)
+│   ├── gallery.spec.js      # The gallery page itself
+│   └── support/             # Page opening, pixel sampling, library lookup
+├── scripts/thumbnails.js
+├── .github/workflows/test.yml
+├── LEARNINGS.md             # Verified p5.brush behaviour and pitfalls
+├── PROMPT.md                # Log of prompts
+└── memory/                  # Work log, one file per day
 ```
 
-## Rendering Pipeline
+## Anatomy of a Sketch
 
-Each sketch follows the same pattern:
+1. **`setup()`**: canvas (WEBGL), pixel density capped at 2x, `role` and `aria-label`, angle mode, `brush.scaleBrushes(3)`.
+2. **`draw()`**: both seeds, origin shifted to the top left, background, then one function per layer from back to front.
+3. **`noLoop()`**: ends `draw()`. The tests and the thumbnail script use it as the signal that painting is done.
 
-1. **Setup** — `createCanvas(w, h, WEBGL)` + `brush.scaleBrushes()` + `randomSeed()` for reproducibility
-2. **Layer composition** — Scene elements drawn back-to-front (painter's algorithm)
-3. **State machine drawing** — p5.brush operates as a state machine: set fill/stroke/hatch state, then draw shapes
-4. **Static output** — `noLoop()` renders a single frame
+Painting would also work in `setup()`. Keeping it in `draw()` is a convention, so that every sketch reads the same way.
 
-## Key p5.brush Patterns
+### Conventions
 
-- **Watercolor fills**: `brush.fill(color, opacity)` + `brush.fillBleed(strength, "out")` — bleed controls paint diffusion
-- **Fill texture**: `brush.fillTexture(grain, border)` — adds watercolor paper grain and edge effects
-- **Curvature smoothing**: `brush.beginShape(0.6)` — curvature 0–1 smooths polygon edges into organic curves
-- **Pencil outlines**: `brush.set("2H"|"HB", color, weight)` — activates stroke on subsequent shapes (use sparingly — `brush.noStroke()` for clean watercolor)
-- **Hatching**: `brush.hatchStyle(brush, color, weight)` + `brush.hatch(dist, angle, opts)` — textured fill
-- **Flow lines**: `brush.field("curved"|"seabed"|"waves"|"zigzag"|"truncated")` + `brush.flowLine(x, y, len, dir)` — organic strokes following vector fields
-- **Custom shapes**: `brush.beginShape(curvature)` / `brush.vertex(x,y)` / `brush.endShape(CLOSE)` — freeform polygons with optional curvature
-- **Splines**: `brush.spline(points, curvature)` — smooth stroke curves through control points
+- **`paintShape(points, colour, { wash, fill, tint, bleed, curve })`** is repeated in every sketch. `wash()` sets how light or dark a shape is and `fill()` adds the watercolour on top, because `fill()` alone is always translucent.
+- **Vector fields are scoped.** Each `brush.field()` or `brush.wiggle()` is followed by `brush.noField()`.
+- **Light is plain p5, paint is p5.brush.** Glows and sky gradients use p5 shapes, since brush colours mix like pigment.
+- **Errors are never caught.** A broken sketch must look broken. An earlier 2D fallback hid a crash for months.
+- **Helpers are copied, not imported**, so every file stays standalone. Change a shared helper in every sketch and in the skill's template.
 
-## Conventions
+## Library Versions
 
-- Warm paper background: `rgb(252, 248, 240)`
-- `randomSeed(42)` for reproducible output
-- All coordinates in standard screen space (0,0 = top-left) despite WEBGL mode (p5.brush handles translation)
+`package.json` is the single source of truth. npm installs the same files jsDelivr serves, so `tests/support/libraries.js` derives the expected CDN URL and integrity hash from `node_modules`, and `collection.spec.js` compares them with each sketch's script tags.
 
-## Skill File Architecture
+p5 is held at 2.3.4 because 2.4.0 requests a translation file next to the page and logs an error when it is missing.
 
-The p5-brush skill (`~/.claude/skills/p5-brush/`) consists of three files that drive output quality:
+## Tests
 
-```
-~/.claude/skills/p5-brush/
-├── SKILL.md        # Primary: artistic foundations + API reference + anti-patterns + checklist
-├── REFERENCE.md    # Depth-on-demand: palette recipes, brush combos, composition templates, technique snippets
-└── UTILITIES.md    # Reusable code patterns to inline: spacing, focal rendering, color, shape generation
+```bash
+npm test                                   # everything, about a minute
+npm test -- -g golden-hour-oak             # one sketch
+npm run test:static                        # no browser, instant
 ```
 
-**SKILL.md** is loaded on every `/p5-brush` invocation. It places artistic principles (composition, value structure, color theory, edge quality, selective rendering) *before* the API reference, ensuring art direction shapes every technical decision. Key sections:
-- **Artistic Foundations** — mindset, composition frameworks, value mapping, color temperature, edge variety, selective rendering
-- **Brush Technique Guide** — when/why to use each brush, watercolor/dry media/mixed media recipes
-- **Anti-Patterns** — 10 explicit "don't do this → do this instead" rules with code examples
-- **Artist's Checklist** — 13-item pre-output gate ensuring compositional planning
+- **Offline and repeatable.** `openSketch()` answers CDN requests from `node_modules` and refuses every other request. Chromium uses software WebGL, so results do not depend on the GPU.
+- **One paint, many checks.** Painting takes several seconds, so each sketch is painted once in `beforeAll` and then inspected.
+- **Composition checks.** `compositions.js` samples the average colour of small boxes, such as "a dark building" or "a blue river". They catch pictures that run without errors but come out blank, pale or bent. Update the boxes when a composition changes.
 
-**REFERENCE.md** provides depth when needed — palettes for 8 moods, 5 brush combination recipes, composition coordinate templates, and advanced technique code snippets (organic skies, atmospheric depth, water reflections, foliage clustering).
+## The `/p5-brush` Skill
 
-**UTILITIES.md** documents inline code patterns (not an importable module — each output is standalone HTML). Patterns include irregular spacing, focal-aware rendering parameters, palette harmonization, organic vertex generation, and layered wash builders.
+New sketches are written by a Claude Code skill that lives in [its own repository](https://github.com/digster/p5-brush) and installs to `~/.claude/skills/p5-brush/`:
+
+- **SKILL.md** is loaded on every run: page template, critical rules, artistic foundations, anti-patterns, API reference, checklist.
+- **REFERENCE.md** adds depth on demand: palettes for 8 moods, brush combinations, composition templates, technique snippets.
+- **UTILITIES.md** holds code patterns to inline.
+
+The skill's template pins the same library versions as `package.json`. Upgrade both together.
