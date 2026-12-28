@@ -8,9 +8,12 @@ Thumbs.db
 *.swp
 *.swo
 
-# Node (if dependencies added later)
+# Node
 node_modules/
-package-lock.json
+
+# Playwright output
+test-results/
+playwright-report/
 
 # Screenshots from testing
 *.png
@@ -20,5 +23,5 @@ package-lock.json
 # Env
 .env
 
-#
+# Playwright MCP
 .playwright-mcp
