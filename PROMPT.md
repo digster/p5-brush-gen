@@ -83,3 +83,9 @@ Create an urban rainy evening scene — the project's first non-landscape subjec
 ## 2026-12-28 — In-depth Improvement Analysis
 
 > Do an in-depth analysis for any improvements.
+
+## 2026-12-28 — Carry Out the Analysis
+
+> work on everything one after the other.
+
+Follow-up to the analysis above: repair and repaint the four sketches on current library versions, update the `/p5-brush` skill, add browser tests and CI, remove Scenic Landscape's 2D backup, add a gallery page with thumbnails, and correct the docs.
