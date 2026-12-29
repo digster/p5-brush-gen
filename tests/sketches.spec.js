@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { COMPOSITIONS } from './compositions.js';
 import {
   averageColour,
+  comparePaintings,
   openSketch,
   readPainting,
   SKETCHES,
@@ -66,6 +67,12 @@ for (const name of SKETCHES) {
 
     test('caps the canvas at 2x on very dense phone screens', async ({ browser }) => {
       const phone = await browser.newPage({ viewport: VIEWPORTS.phone, deviceScaleFactor: 3 });
+      // Only the canvas size matters here, so skip the painting: at 2x it is four times the work.
+      await phone.addInitScript(() => {
+        addEventListener('DOMContentLoaded', () => {
+          window.draw = () => window.noLoop();
+        });
+      });
       const { problems: phoneProblems } = await openSketch(phone, name);
       const density = await visibleCanvases(phone).first().evaluate((canvas) => canvas.width / window.width);
       await phone.close();
@@ -73,12 +80,19 @@ for (const name of SKETCHES) {
       expect(density).toBe(2);
     });
 
-    test('paints the same picture on every load', async ({ browser }) => {
+    test('paints the same picture on every load', async ({ browser }, testInfo) => {
       const second = await browser.newPage();
-      await openSketch(second, name);
+      const { problems: secondProblems } = await openSketch(second, name);
+      expect(secondProblems).toEqual([]);
+
       const [first, again] = await Promise.all([readPainting(page), readPainting(second)]);
+      const difference = await comparePaintings(second, first, again);
       await second.close();
-      expect(first.equals(again), 'two loads produced different pixels').toBe(true);
+      if (difference.share > 0) {
+        await testInfo.attach('first load', { body: first, contentType: 'image/png' });
+        await testInfo.attach('second load', { body: again, contentType: 'image/png' });
+      }
+      expect(difference, 'two loads produced different pixels').toEqual({ share: 0, largest: 0 });
     });
   });
 }

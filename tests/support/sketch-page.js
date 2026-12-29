@@ -57,18 +57,26 @@ export async function openSketch(page, name) {
   const canPaint = await page.evaluate(() => Boolean(window.p5 && window.brush));
   if (!canPaint) problems.push('p5 or p5.brush did not load');
 
-  // Static sketches call noLoop() once painted. p5.brush flushes its last strokes
-  // after draw(), so give the browser two more frames before anyone reads pixels.
+  // Static sketches call noLoop() once their paint commands are issued.
   const deadline = Date.now() + PAINT_TIMEOUT_MS;
   let painted = false;
   while (canPaint && !painted && problems.length === 0 && Date.now() < deadline) {
     painted = await page.evaluate(() => window.isLooping?.() === false);
     if (!painted) await page.waitForTimeout(100);
   }
-  if (!painted) problems.push('never finished painting: noLoop() was not reached');
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
+  if (!painted) {
+    problems.push('never finished painting: noLoop() was not reached');
+    return { problems };
+  }
+
+  // Issued is not finished: a slow renderer can still be working through the queue.
+  // Reading one pixel back blocks until it is done.
+  const contextLost = await page.evaluate(() => {
+    const gl = window.drawingContext;
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return gl.isContextLost();
+  });
+  if (contextLost) problems.push('the browser dropped the WebGL context, so the painting is gone');
 
   return { problems };
 }
@@ -111,4 +119,36 @@ export async function averageColour(page, [x, y, w, h]) {
       },
       [x, y, w, h],
     );
+}
+
+/**
+ * Compares two paintings pixel by pixel.
+ * @returns {Promise<{share: number, largest: number}>} Share of differing pixels (0 to 1)
+ *   and the largest difference in any colour channel (0 to 255).
+ */
+export async function comparePaintings(page, first, second) {
+  return page.evaluate(
+    async (sources) => {
+      const [a, b] = await Promise.all(
+        sources.map(async (source) => {
+          const bytes = Uint8Array.from(atob(source), (character) => character.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const copy = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+          copy.drawImage(bitmap, 0, 0);
+          return copy.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        }),
+      );
+      if (a.length !== b.length) return { share: 1, largest: 255 };
+
+      let differing = 0;
+      let largest = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        const gap = Math.max(...[0, 1, 2, 3].map((channel) => Math.abs(a[i + channel] - b[i + channel])));
+        if (gap > 0) differing += 1;
+        largest = Math.max(largest, gap);
+      }
+      return { share: differing / (a.length / 4), largest };
+    },
+    [first, second].map((painting) => painting.toString('base64')),
+  );
 }
