@@ -6,50 +6,87 @@ Art generation is driven by a Claude Code skill (`/p5-brush`) https://github.com
 
 ## Gallery
 
-### Idyllic Landscape (v2)
-A scenic pasture scene featuring a warm ochre house with terracotta roof, three purple mountain ranges, a prominent golden sun, wide flowing river, clustered fruit trees, cloud wisps, a garden fence, and a path — all rendered with organic watercolor fills, curvature-smoothed shapes, and rich paper textures.
-
-**File:** `output/idyllic-landscape.html`
+Open [`index.html`](index.html) for the full gallery, or any file in `output/` on its own.
 
 ### Rain on Elm Street
-A rainy evening urban scene — the collection's first cityscape. Dark building silhouettes frame warm golden window light, a streetlamp casts a layered amber halo, and wet pavement mirrors everything in elongated reflections. Three umbrella-carrying pedestrians add human scale. Rendered with watercolor washes, charcoal strokes, marker light accents, and diagonal rain flow lines.
 
-**File:** `output/rainy-evening-street.html`
+[![Dark city buildings with warm lit windows, a glowing shop and wet pavement in the rain](output/thumbnails/rainy-evening-street.jpg)](output/rainy-evening-street.html)
+
+A rainy evening in the city. Dark buildings frame warm windows, a streetlamp glows beside a corner shop, and the wet pavement breaks every light into streaks. Three people with umbrellas add human scale.
+
+### Golden Hour Oak
+
+[![A lone oak on a green hill against a glowing orange sky](output/thumbnails/golden-hour-oak.jpg)](output/golden-hour-oak.html)
+
+A lone oak on a hillside as the sun goes down. A winding path leads up to it, violet hills fade behind, and the upper left stays almost bare paper.
+
+### Idyllic Landscape
+
+[![An ochre house beside a winding blue river with purple mountains behind](output/thumbnails/idyllic-landscape.jpg)](output/idyllic-landscape.html)
+
+A pasture at sunset: an ochre house with a terracotta roof, three purple mountain ranges, a winding river, fruit trees and a garden fence.
 
 ### Scenic Landscape
-An enhanced landscape with atmospheric perspective, wind effects via brush wiggle, paper grain overlay, and a watercolor polygon helper for reusable fill+outline patterns.
 
-**File:** `output/scenic-landscape.html`
+[![A cream cottage and orchard in front of pencil-hatched mountains and a low sun](output/thumbnails/scenic-landscape.jpg)](output/scenic-landscape.html)
+
+Late light over pencil-hatched mountains, with a cream cottage, an orchard, a white fence and drifts of wildflowers.
 
 ## Usage
 
-Each artwork is a standalone HTML file. Open directly in any modern browser:
+Each artwork is one standalone HTML file. There is nothing to build or serve, but the first load needs a connection because p5.js and p5.brush come from a CDN.
 
 ```bash
-open output/idyllic-landscape.html
+open index.html
 ```
 
-No build step or server required — p5.js and p5.brush are loaded via CDN.
-
-To generate new artwork via Claude Code:
+To generate new artwork with Claude Code:
 
 ```
 /p5-brush a misty harbor at dawn with fishing boats
 ```
 
+## Adding a piece
+
+1. Save the sketch as `output/<name>.html`.
+2. Say what must be visible in it in `tests/compositions.js`.
+3. Run `npm run thumbnails -- <name>`.
+4. Add a card to `index.html` and an entry to the gallery above.
+5. Run `npm test`. It fails if any of these steps is missing.
+
+## Development
+
+Only the tests and thumbnails need Node.js 20 or later.
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+| Command | What it does |
+|---------|--------------|
+| `npm test` | Paints every sketch in Chromium and checks it: no errors, the scene is recognisable, two loads match, it fits phones and laptops, and it has alt text |
+| `npm run test:static` | Checks library versions, seeds and gallery entries without a browser |
+| `npm run thumbnails` | Repaints the gallery thumbnails |
+
+GitHub Actions runs `npm test` on every push.
+
 ## Tech Stack
 
-- **p5.js** v2.2.2 — Creative coding framework
-- **p5.brush** v2.0.2-beta — Natural media brushes (watercolor, pencil, charcoal, flow lines, vector fields)
-- WEBGL rendering mode for GPU-accelerated drawing
+- **p5.js** 2.3.4: creative coding framework
+- **p5.brush** 3.3.2: natural media brushes (watercolor, pencil, charcoal, flow lines, vector fields)
+- **WEBGL** rendering mode for GPU-accelerated drawing
+- **Playwright** for browser tests
+
+Every sketch loads these exact versions with integrity hashes, and `package.json` is the source of truth. To upgrade, change the version there, run `npm install`, update the script tags, then check every picture and refresh the thumbnails. A library update can change how paint looks.
 
 ## Skill Architecture
 
 The `/p5-brush` skill consists of three files:
 
-- **SKILL.md** — Artistic foundations (composition, value, color, edges, rendering) + API reference + anti-patterns + pre-output checklist
-- **REFERENCE.md** — Palette recipes (8 moods), brush combination guides, composition templates, advanced technique snippets
-- **UTILITIES.md** — Reusable code patterns for inline use (irregular spacing, focal-aware rendering, color harmonization, organic shapes, layered washes)
+- **SKILL.md**: page template, critical rules, artistic foundations, API reference, anti-patterns and pre-delivery checks
+- **REFERENCE.md**: palette recipes (8 moods), brush combination guides, composition templates, advanced technique snippets
+- **UTILITIES.md**: reusable code patterns to inline (vector-field wrapper, organic shapes, dots, light pools, irregular spacing, layered washes)
 
 ## License
 

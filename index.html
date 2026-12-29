@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>p5.brush gallery</title>
+  <meta name="description" content="Watercolour scenes painted in code with p5.js and p5.brush.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --wall: light-dark(#f3f3f1, #161618);
+      --ink: light-dark(#1b1b1d, #f0efec);
+      --quiet: light-dark(#5d5d62, #a5a4a8);
+      --shadow: light-dark(rgb(20 20 30 / 0.22), rgb(0 0 0 / 0.6));
+    }
+
+    * { box-sizing: border-box; min-width: 0; }
+
+    body {
+      margin: 0;
+      background: var(--wall);
+      color: var(--ink);
+      font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    header, main, footer {
+      max-width: 1280px;
+      margin-inline: auto;
+      padding-inline: clamp(16px, 4vw, 48px);
+    }
+
+    header { padding-block: clamp(32px, 6vw, 72px) clamp(24px, 3vw, 40px); }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.05; letter-spacing: -0.02em; font-weight: 650; }
+    header p { margin: 12px 0 0; max-width: 56ch; color: var(--quiet); font-size: 1.125rem; }
+
+    /* The first piece spans the wall; the rest hang below it. */
+    main { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(28px, 4vw, 48px) clamp(16px, 2.5vw, 32px); }
+    main a { grid-column: span 2; color: inherit; text-decoration: none; }
+    main a:first-child { grid-column: 1 / -1; }
+
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 3 / 2;
+      object-fit: cover;
+      box-shadow: 0 10px 30px -8px var(--shadow);
+      transition: transform 0.25s ease;
+    }
+    main a:first-child img { aspect-ratio: 16 / 9; object-position: 50% 15%; }
+
+    h2 { margin: 16px 0 2px; font-size: 1.125rem; line-height: 1.3; font-weight: 600; }
+    main p { margin: 0; color: var(--quiet); text-wrap: pretty; }
+
+    a:hover img { transform: translateY(-4px); }
+    a:hover h2, footer a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+    a:focus-visible { outline: 3px solid Highlight; outline-offset: 6px; }
+
+    footer { padding-block: clamp(40px, 6vw, 72px); color: var(--quiet); }
+    footer p { margin: 0; }
+    footer a { color: var(--ink); }
+
+    @media (max-width: 760px) {
+      main a, main a:first-child { grid-column: 1 / -1; }
+      main a:first-child img { aspect-ratio: 4 / 3; object-position: center; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      img { transition: none; }
+      a:hover img { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Painted in code</h1>
+    <p>Watercolour scenes made with p5.js and p5.brush. Open one and your browser paints it from scratch.</p>
+  </header>
+
+  <main>
+    <a href="output/rainy-evening-street.html">
+      <img src="output/thumbnails/rainy-evening-street.jpg" width="1200" height="900"
+        alt="Dark city buildings with warm lit windows, a glowing shop and wet pavement in the rain">
+      <h2>Rain on Elm Street</h2>
+      <p>A corner shop and a streetlamp hold back the dusk while three people hurry home.</p>
+    </a>
+    <a href="output/golden-hour-oak.html">
+      <img src="output/thumbnails/golden-hour-oak.jpg" width="1200" height="800" loading="lazy"
+        alt="A lone oak on a green hill against a glowing orange sky">
+      <h2>Golden Hour Oak</h2>
+      <p>A lone oak throws a long evening shadow across the path.</p>
+    </a>
+    <a href="output/idyllic-landscape.html">
+      <img src="output/thumbnails/idyllic-landscape.jpg" width="1200" height="800" loading="lazy"
+        alt="An ochre house beside a winding blue river with purple mountains behind">
+      <h2>Idyllic Landscape</h2>
+      <p>An ochre house, fruit trees and a river below purple mountains.</p>
+    </a>
+    <a href="output/scenic-landscape.html">
+      <img src="output/thumbnails/scenic-landscape.jpg" width="1400" height="900" loading="lazy"
+        alt="A cream cottage and orchard in front of pencil-hatched mountains and a low sun">
+      <h2>Scenic Landscape</h2>
+      <p>A cottage, an orchard and wildflowers under pencil-hatched peaks.</p>
+    </a>
+  </main>
+
+  <footer>
+    <p>Source on <a href="https://github.com/digster/p5-brush-gen">GitHub</a>. MIT licensed.</p>
+  </footer>
+</body>
+</html>

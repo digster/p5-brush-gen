@@ -3,559 +3,299 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>p5.brush — Golden Hour Oak</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@2.2.2/lib/p5.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/p5.brush@2.0.2-beta/dist/p5.brush.js"></script>
+  <title>Golden Hour Oak — p5.brush</title>
+  <!-- Exact versions with integrity hashes: a library update can never change the painting unnoticed. -->
+  <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.min.js" integrity="sha384-Cs48F1uukMPysq29xNsf/FZL5ZNGsPfi6lDSGOxo6dypVFFiWO9Q3YbRKoXPPBii" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5.brush@3.3.2/dist/p5.brush.js" integrity="sha384-Vwj1fYOH+xEtKijbs+Y6Nk2vyCZVvLsf5lCbG/4rYj0GGxKzoJsWMEXrVYkAVVVs" crossorigin="anonymous"></script>
   <style>
-    html, body { margin: 0; padding: 0; overflow: hidden; background: #1a1a1a; display: flex; justify-content: center; align-items: center; height: 100vh; }
-    canvas { display: block; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+    :root { color-scheme: dark; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: #1a1a1a;
+    }
+
+    /* The painting always fits the window. p5 sets inline sizes, hence !important. */
+    canvas {
+      display: block;
+      width: auto !important;
+      height: auto !important;
+      max-width: min(1200px, calc(100vw - 40px));
+      max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    }
   </style>
 </head>
 <body>
 <script>
 // ============================================================
-// Golden Hour Oak — A lone oak tree on a hillside at sunset
+// Golden Hour Oak
+// A lone oak on a hillside as the sun goes down.
 //
-// Composition: S-curve (winding path) + rule of thirds (oak)
-// Focal point: Oak tree at (780, 470) — right-lower third
-// Value plan: Darkest (trunk) meets lightest (sky glow) at focal
-// Temperature: Warm golden light, cool purple-blue shadows
+// Composition: oak on the right third, path leading in from the
+//              lower left, upper left kept as nearly bare paper.
+// Value plan:  the oak is the only true dark, set against the
+//              brightest part of the sky.
+// Temperature: gold and peach light, violet and blue-green shade.
 // ============================================================
 
-// --- Artistic Planning ---
-const FOCAL = { x: 780, y: 470, r: 280 };
-
-const PALETTE = {
-  paper: [252, 245, 232],
-  warm: ["#D4785C", "#E8A87C", "#F0C994"],
-  cool: ["#5B7D9A", "#8AAFC4"],
-  hillWarm: "#A4B844",    // sunlit yellow-green
-  hillCool: "#5B8A4E",    // shadowed blue-green
-  hillMid: "#7B9E52",     // transition green
-  accent: "#C23B22",
-  shadow: "#4A3B5C",      // chromatic cool purple
-  mother: "#E8A87C"
-};
-
-// --- Utility: Tint toward mother color for harmony ---
-function harmonize(hex, amount) {
-  let c = color(hex);
-  let m = color(PALETTE.mother);
-  return lerpColor(c, m, amount);
-}
-
-// --- Utility: Atmospheric color shift for distance ---
-function atmosphericColor(hex, depth) {
-  let c = color(hex);
-  let haze = color("#B8A8C0"); // warm-purple haze for golden hour
-  return lerpColor(c, haze, (1 - depth) * 0.45);
-}
-
-// --- Utility: Focal-aware rendering params ---
-function focalFade(x, y) {
-  return constrain(dist(x, y, FOCAL.x, FOCAL.y) / FOCAL.r, 0, 1);
-}
-
-// --- Utility: Organic edge vertices via noise ---
-function organicEdge(x1, y1, x2, y2, segments, amplitude) {
-  let verts = [];
-  for (let i = 0; i <= segments; i++) {
-    let t = i / segments;
-    let x = lerp(x1, x2, t) + (noise(t * 3.5, 0.5) - 0.5) * amplitude;
-    let y = lerp(y1, y2, t) + (noise(0.5, t * 3.5) - 0.5) * amplitude * 0.6;
-    x += random(-amplitude * 0.08, amplitude * 0.08);
-    y += random(-amplitude * 0.06, amplitude * 0.06);
-    verts.push([x, y]);
-  }
-  return verts;
-}
+const SEED = 77;
+const OAK = { x: 780, ground: 540 };
+const SUN = { x: 1010, y: 205 };
 
 function setup() {
-  createCanvas(1200, 800, WEBGL);
+  const canvas = createCanvas(1200, 800, WEBGL);
+  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
+  // Must come after createCanvas(), which resets the density to the screen's own.
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
+  canvas.attribute('role', 'img');
+  canvas.attribute(
+    'aria-label',
+    'Watercolour of a lone oak tree on a green hillside at golden hour, with a winding path ' +
+      'leading up to it, hazy violet hills behind and a low sun glowing at the upper right.'
+  );
   angleMode(DEGREES);
+  brush.scaleBrushes(3); // multiplies the current scale, so call it exactly once
 }
 
 function draw() {
-  randomSeed(77);
-  noiseSeed(77);
-  brush.scaleBrushes(1.5);
-  translate(-width / 2, -height / 2);
+  // Both seeds are needed: p5.brush draws its vector fields from noise().
+  randomSeed(SEED);
+  noiseSeed(SEED);
+  translate(-width / 2, -height / 2); // WEBGL puts the origin in the centre
+  background(252, 245, 232); // the paper itself is the lightest light
 
-  // Warm paper background — this IS the light in our highlights
-  background(...PALETTE.paper);
-
-  // === LAYER 1: SKY — organic blooms, NOT horizontal bands ===
+  drawGlow();
   drawSky();
-
-  // === LAYER 2: SUN GLOW ===
-  drawSunGlow();
-
-  // === LAYER 3: DISTANT MOUNTAINS — lost edges, minimal rendering ===
-  drawDistantMountains();
-
-  // === LAYER 4: MID HILLS — moderate, single wash ===
-  drawMidHills();
-
-  // === LAYER 5: MAIN HILLSIDE — the stage ===
+  drawDistantHills();
   drawHillside();
-
-  // === LAYER 6: WINDING PATH — S-curve compositional device ===
-  drawPath();
-
-  // === LAYER 7: OAK TREE — focal point, full rendering ===
-  drawOakTree();
-
-  // === LAYER 8: FOREGROUND GRASS — texture, depth ===
   drawGrass();
-
-  // === LAYER 9: COLOR ECHOES — accent scattered for unity ===
-  drawColorEchoes();
-
-  // === LAYER 10: PAPER GRAIN ===
-  drawGrain();
+  drawPath();
+  drawOakShadow();
+  drawOak();
+  drawPaperGrain();
 
   noLoop();
 }
 
-// ----------------------------------------
-// SKY: Overlapping organic blooms
-// Upper-left stays as bare paper (negative space)
-// Warm glow concentrates toward sun position
-// ----------------------------------------
+// ---------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------
+
+/**
+ * Paints one closed shape: flat value first, watercolour on top.
+ *
+ * brush.fill() is translucent at any opacity, so on its own it cannot make a dark or
+ * solid shape. The wash() underneath sets how light or dark the shape reads.
+ *
+ * @param {number[][]} points - Corners as [x, y].
+ * @param {string} colour - Hex colour.
+ * @param {object} [paint]
+ * @param {number} [paint.wash=0] - Opacity of the flat pass, 0 to skip.
+ * @param {number} [paint.fill=0] - Opacity of the watercolour pass, 0 to skip.
+ * @param {string} [paint.tint] - Colour of the watercolour pass, if different.
+ * @param {number} [paint.bleed=0.06] - Edge spread. Small is crisp, 0.3 is very loose.
+ * @param {number} [paint.curve=0.5] - 0 keeps straight sides, 0.6 is rolling.
+ */
+function paintShape(points, colour, { wash = 0, fill = 0, tint = colour, bleed = 0.06, curve = 0.5 } = {}) {
+  brush.noStroke();
+  brush.noHatch();
+  if (wash) brush.wash(colour, wash);
+  if (fill) {
+    brush.fill(tint, fill);
+    brush.fillBleed(bleed, 'out', null, bleed * 2); // tight bleed also means a crisp, dried edge
+    brush.fillTexture(0.35, 0.3);
+  }
+  brush.beginShape(curve);
+  for (const [x, y] of points) brush.vertex(x, y);
+  brush.endShape(CLOSE);
+  brush.noWash();
+  brush.noFill();
+}
+
+/** An uneven round outline: `wobble` is how far each point may stray from the ellipse. */
+function blob(x, y, rx, ry = rx, wobble = 0.12) {
+  const points = [];
+  const count = 13;
+  const turn = random(360);
+  for (let i = 0; i < count; i += 1) {
+    const angle = turn + (i / count) * 360 + random(-6, 6);
+    const reach = 1 + random(-wobble, wobble);
+    points.push([x + rx * reach * cos(angle), y + ry * reach * sin(angle)]);
+  }
+  return points;
+}
+
+/** A rolling horizon from (-40, y1) to (1240, y2), closed below the canvas. */
+function ridge(y1, y2, amplitude, segments) {
+  const points = [];
+  const offset = random(100);
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    // Uneven steps along x keep the peaks from landing at regular intervals
+    const x = lerp(-40, 1240, t) + (i > 0 && i < segments ? random(-28, 28) : 0);
+    points.push([x, lerp(y1, y2, t) + (noise(offset + t * 4) - 0.5) * 2 * amplitude]);
+  }
+  return [...points, [1240, 840], [-40, 840]];
+}
+
+/** Runs `strokes` inside a vector field, and always switches the field off again. */
+function withField(name, strokes) {
+  brush.field(name);
+  strokes();
+  brush.noField();
+}
+
+// ---------------------------------------------------------------
+// Light and sky
+// ---------------------------------------------------------------
+
+/** Many faint rings of plain p5 colour add up to a smooth glow under the watercolour. */
+function drawGlow() {
+  noStroke();
+  for (let radius = 760; radius > 30; radius -= 10) {
+    fill(255, 190, 96, map(radius, 760, 30, 1, 11)); // fade in, so the outermost ring has no edge
+    circle(SUN.x, SUN.y, radius * 2);
+  }
+}
+
 function drawSky() {
-  brush.noStroke();
-  brush.noHatch();
+  // Cool, barely-there blooms on the left; the rest of that corner stays paper
+  paintShape(blob(170, 250, 190, 70), '#B9A6CF', { fill: 45, bleed: 0.2 });
+  paintShape(blob(420, 130, 170, 50), '#D9A9B8', { fill: 45, bleed: 0.2 });
+  paintShape(blob(560, 300, 230, 56), '#E8A87C', { fill: 75, bleed: 0.18 });
 
-  // Faint cool wash in upper-left — mostly paper showing
-  brush.fill(harmonize("#8AAFC4", 0.12), 22);
-  brush.fillBleed(0.55, "out");
-  brush.fillTexture(0.5, 0.4);
-  brush.circle(200, 100, 220);
+  // Streaks of lit cloud drifting towards the sun
+  paintShape([[640, 150], [760, 124], [900, 128], [980, 146], [880, 160], [740, 166]], '#E58E62', { fill: 110, bleed: 0.14 });
+  paintShape([[820, 268], [960, 250], [1120, 256], [1230, 274], [1100, 288], [930, 286]], '#DB7F5C', { fill: 120, bleed: 0.12 });
+  paintShape([[1040, 96], [1130, 80], [1230, 88], [1230, 108], [1120, 114]], '#E8A07A', { fill: 90, bleed: 0.14 });
 
-  // Mid-sky cool transition
-  brush.fill(harmonize("#9BB5C9", 0.1), 28);
-  brush.fillBleed(0.5, "out");
-  brush.fillTexture(0.45, 0.35);
-  brush.circle(450, 160, 250);
-
-  // Warm bloom approaching sun area
-  brush.fill(harmonize("#F0C994", 0.05), 35);
-  brush.fillBleed(0.45, "out");
-  brush.fillTexture(0.4, 0.3);
-  brush.circle(750, 130, 200);
-
-  // Golden warmth near sun
-  brush.fill("#F0C994", 42);
-  brush.fillBleed(0.4, "out");
-  brush.fillTexture(0.35, 0.28);
-  brush.circle(920, 200, 180);
-
-  // Peach-warm lower sky near horizon
-  brush.fill(harmonize("#E8A87C", 0.0), 38);
-  brush.fillBleed(0.45, "out");
-  brush.fillTexture(0.4, 0.3);
-  brush.circle(800, 320, 250);
-
-  // Faint lavender accent bloom — color temperature contrast
-  brush.fill(harmonize("#C0A8D0", 0.08), 18);
-  brush.fillBleed(0.5, "out");
-  brush.circle(350, 250, 140);
+  paintShape(blob(SUN.x, SUN.y, 38, 38, 0.02), '#FFF0C0', { wash: 245, fill: 70, tint: '#FFC45E', bleed: 0.03, curve: 0.6 });
 }
 
-// ----------------------------------------
-// SUN GLOW: Concentrated warmth, upper-right
-// Painted paper IS the brightest highlight
-// ----------------------------------------
-function drawSunGlow() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Outer halo — faintest
-  brush.fill("#FFF3D4", 25);
-  brush.fillBleed(0.55, "out");
-  brush.fillTexture(0.3, 0.25);
-  brush.circle(1020, 195, 160);
-
-  // Inner glow
-  brush.fill("#FFE4A8", 40);
-  brush.fillBleed(0.4, "out");
-  brush.fillTexture(0.25, 0.2);
-  brush.circle(1020, 195, 80);
-
-  // Core — small, warm, higher opacity
-  brush.fill("#FFD080", 60);
-  brush.fillBleed(0.2, "out");
-  brush.circle(1020, 195, 35);
+// ---------------------------------------------------------------
+// Distance: soft edges and little contrast, violet haze over green
+// ---------------------------------------------------------------
+function drawDistantHills() {
+  paintShape(ridge(388, 372, 34, 9), '#C3A9C4', { wash: 90, fill: 110, bleed: 0.06 });
+  paintShape(ridge(424, 408, 26, 8), '#A596AE', { wash: 110, fill: 130, bleed: 0.05 });
+  paintShape(ridge(462, 442, 20, 7), '#A3AB72', { wash: 150, fill: 150, tint: '#8A9A62', bleed: 0.04 });
 }
 
-// ----------------------------------------
-// DISTANT MOUNTAINS: Lost edges, minimal
-// Atmospheric haze — barely distinguishable from sky
-// ----------------------------------------
-function drawDistantMountains() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Farthest range — almost the same color as sky, maximum bleed
-  let farColor = atmosphericColor("#6B7D8A", 0.1);
-  brush.fill(farColor, 30);
-  brush.fillBleed(0.55, "out");
-  brush.fillTexture(0.5, 0.4);
-
-  let farRidge = organicEdge(-50, 365, 1250, 355, 9, 55);
-  farRidge.push([1250, 450], [-50, 450]);
-  brush.polygon(farRidge);
-
-  // Second range — slightly more visible
-  let midFarColor = atmosphericColor("#7A8B8A", 0.25);
-  brush.fill(midFarColor, 40);
-  brush.fillBleed(0.45, "out");
-  brush.fillTexture(0.45, 0.35);
-
-  let midFarRidge = organicEdge(-50, 395, 1250, 385, 8, 50);
-  midFarRidge.push([1250, 470], [-50, 470]);
-  brush.polygon(midFarRidge);
-}
-
-// ----------------------------------------
-// MID HILLS: Moderate rendering
-// Cool-green shadow side, warmer where sun hits
-// ----------------------------------------
-function drawMidHills() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Left hill mass — cooler (facing away from sun)
-  brush.fill(harmonize(PALETTE.hillCool, 0.1), 55);
-  brush.fillBleed(0.3, "out");
-  brush.fillTexture(0.4, 0.3);
-
-  let leftHill = organicEdge(-50, 470, 600, 430, 7, 40);
-  leftHill.push([600, 550], [-50, 550]);
-  brush.polygon(leftHill);
-
-  // Right hill — warmer, catching golden light
-  brush.fill(harmonize(PALETTE.hillWarm, 0.08), 50);
-  brush.fillBleed(0.28, "out");
-  brush.fillTexture(0.35, 0.25);
-
-  let rightHill = organicEdge(500, 445, 1250, 410, 7, 45);
-  rightHill.push([1250, 530], [500, 530]);
-  brush.polygon(rightHill);
-}
-
-// ----------------------------------------
-// MAIN HILLSIDE: The stage for the oak tree
-// Layered washes near focal point, single pass elsewhere
-// Temperature shifts: warm sunlit slope, cool shadow dip
-// ----------------------------------------
+// ---------------------------------------------------------------
+// Hillside: the stage for the oak, warm on the sun side
+// ---------------------------------------------------------------
 function drawHillside() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Base wash — warm green, the main ground plane
-  brush.fill(harmonize(PALETTE.hillMid, 0.1), 70);
-  brush.fillBleed(0.2, "out");
-  brush.fillTexture(0.35, 0.25);
-
-  let hillBase = organicEdge(-50, 530, 1250, 490, 10, 35);
-  hillBase.push([1250, 810], [-50, 810]);
-  brush.polygon(hillBase);
-
-  // Sunlit slope near oak — warmer, second wash at focal area
-  brush.fill(harmonize("#B8C060", 0.06), 45);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.3, 0.2);
-
-  brush.beginShape(0.5);
-  brush.vertex(580, 485);
-  brush.vertex(700, 465);
-  brush.vertex(850, 458);
-  brush.vertex(980, 475);
-  brush.vertex(1000, 580);
-  brush.vertex(600, 590);
-  brush.endShape(true);
-
-  // Cool shadow dip below the oak — chromatic shadow
-  brush.fill(harmonize(PALETTE.shadow, 0.05), 30);
-  brush.fillBleed(0.18, "out");
-  brush.fillTexture(0.3, 0.2);
-
-  brush.beginShape(0.6);
-  brush.vertex(700, 520);
-  brush.vertex(760, 510);
-  brush.vertex(840, 510);
-  brush.vertex(880, 525);
-  brush.vertex(860, 570);
-  brush.vertex(720, 575);
-  brush.endShape(true);
-
-  // Dark foreground strip — darker greens near viewer
-  brush.fill(harmonize("#4A7035", 0.08), 50);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.3, 0.2);
-
-  let fgStrip = organicEdge(-50, 680, 1250, 670, 8, 25);
-  fgStrip.push([1250, 810], [-50, 810]);
-  brush.polygon(fgStrip);
+  paintShape(
+    [[-40, 590], [150, 572], [360, 566], [560, 548], [720, 532], [860, 530], [1010, 546], [1240, 584], [1240, 840], [-40, 840]],
+    '#A9B455', { wash: 225, fill: 180, tint: '#8AA043', bleed: 0.03 }
+  );
+  paintShape([[800, 540], [940, 540], [1240, 590], [1240, 660], [1040, 640], [880, 600]], '#E0BE52', { fill: 150, bleed: 0.12 });
+  paintShape(
+    [[-40, 700], [200, 668], [460, 682], [720, 716], [980, 696], [1240, 676], [1240, 840], [-40, 840]],
+    '#5F7F38', { wash: 110, fill: 200, tint: '#4A6B33', bleed: 0.08 }
+  );
 }
 
-// ----------------------------------------
-// WINDING PATH: S-curve leading eye to oak tree
-// Warm earth tones, soft edges, hand-drawn feel
-// ----------------------------------------
+/** The path swings right, then left, and thins out as it climbs to the tree. */
 function drawPath() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Path body — warm ochre, transparent
-  brush.fill(harmonize("#C8A878", 0.05), 50);
-  brush.fillBleed(0.2, "out");
-  brush.fillTexture(0.35, 0.25);
-
-  // S-curve shape: enters bottom-left, winds up toward the oak
-  brush.beginShape(0.65);
-  // Left bank
-  brush.vertex(50, 810);
-  brush.vertex(120, 740);
-  brush.vertex(220, 690);
-  brush.vertex(350, 660);
-  brush.vertex(480, 640);
-  brush.vertex(580, 600);
-  brush.vertex(670, 555);
-  brush.vertex(730, 525);
-  // Turn at the oak area
-  brush.vertex(760, 520);
-  // Right bank back down
-  brush.vertex(790, 530);
-  brush.vertex(720, 565);
-  brush.vertex(620, 615);
-  brush.vertex(510, 655);
-  brush.vertex(380, 680);
-  brush.vertex(250, 710);
-  brush.vertex(150, 760);
-  brush.vertex(90, 810);
-  brush.endShape(true);
-
-  // Faint second wash on sunlit part of path near focal
-  brush.fill("#DEC498", 25);
-  brush.fillBleed(0.12, "out");
-  brush.beginShape(0.6);
-  brush.vertex(550, 615);
-  brush.vertex(630, 580);
-  brush.vertex(710, 545);
-  brush.vertex(745, 535);
-  brush.vertex(720, 555);
-  brush.vertex(640, 600);
-  brush.vertex(560, 635);
-  brush.endShape(true);
-
-  // Sparse path texture — a few pencil marks near focal only
-  brush.noFill();
-  brush.set("2H", "#9A8868", 0.35);
-  for (let i = 0; i < 12; i++) {
-    let t = random(0.4, 0.85);
-    let px = lerp(350, 740, t) + random(-20, 20);
-    let py = lerp(660, 530, t) + random(-8, 8);
-    brush.line(px, py, px + random(-10, 10), py + random(-3, 3));
-  }
+  paintShape(
+    [
+      [150, 840], [250, 770], [400, 722], [540, 696], [606, 664], [600, 632], [640, 596], [716, 556], [752, 544],
+      [764, 548], [706, 584], [668, 616], [676, 654], [640, 702], [540, 746], [440, 790], [380, 840]
+    ],
+    '#E3C48F', { wash: 205, fill: 150, tint: '#C79A5E', bleed: 0.04 }
+  );
 }
 
-// ----------------------------------------
-// OAK TREE: Focal point — FULL rendering
-// Multi-pass canopy washes, charcoal trunk,
-// branch gestures, ground shadow
-// ----------------------------------------
-function drawOakTree() {
-  let tx = 780, ty = 470;
-
-  // --- Ground shadow beneath tree: cool purple, lost edges ---
-  brush.noStroke();
-  brush.noHatch();
-  brush.fill(harmonize(PALETTE.shadow, 0.05), 28);
-  brush.fillBleed(0.35, "out");
-  brush.fillTexture(0.3, 0.25);
-
-  brush.beginShape(0.7);
-  brush.vertex(tx - 90, ty + 65);
-  brush.vertex(tx - 40, ty + 72);
-  brush.vertex(tx + 30, ty + 75);
-  brush.vertex(tx + 100, ty + 68);
-  brush.vertex(tx + 70, ty + 60);
-  brush.vertex(tx - 10, ty + 58);
-  brush.vertex(tx - 70, ty + 55);
-  brush.endShape(true);
-
-  // --- Trunk: charcoal gestural strokes (HARD edge — focal) ---
-  brush.noFill();
-  brush.noHatch();
-  brush.set("charcoal", "#3E2723", 3);
-  // Main trunk — slightly curved, confident stroke
-  brush.spline([
-    [tx - 4, ty + 55],
-    [tx - 2, ty + 10, 1.2],
-    [tx + 3, ty - 30, 0.8]
-  ], 0.5);
-  // Second trunk line for thickness
-  brush.set("charcoal", "#4E3429", 2);
-  brush.spline([
-    [tx + 8, ty + 55],
-    [tx + 6, ty + 15, 1.0],
-    [tx + 2, ty - 25, 0.6]
-  ], 0.45);
-
-  // --- Branches: expressive 2B gestures radiating outward ---
-  brush.set("2B", "#5D4037", 1.2);
-  // Left major branch
-  brush.spline([
-    [tx - 2, ty - 15],
-    [tx - 45, ty - 50, 0.9],
-    [tx - 80, ty - 65, 0.3]
-  ], 0.55);
-  // Right major branch
-  brush.spline([
-    [tx + 3, ty - 20],
-    [tx + 50, ty - 55, 1.0],
-    [tx + 85, ty - 60, 0.3]
-  ], 0.5);
-  // Upper branch
-  brush.set("2B", "#5D4037", 0.9);
-  brush.spline([
-    [tx, ty - 28],
-    [tx + 10, ty - 70, 0.8],
-    [tx + 5, ty - 95, 0.2]
-  ], 0.4);
-  // Small left sub-branch
-  brush.set("2H", "#6D5045", 0.6);
-  brush.line(tx - 40, ty - 45, tx - 65, ty - 75);
-  // Small right sub-branch
-  brush.line(tx + 45, ty - 50, tx + 70, ty - 80);
-
-  // --- Canopy: 3-pass layered washes (FULL rendering at focal) ---
-  brush.noStroke();
-  brush.noHatch();
-
-  // Pass 1: Large, light base wash — defines canopy volume
-  brush.fill(harmonize("#4A7B3A", 0.1), 55);
-  brush.fillBleed(0.18, "out");
-  brush.fillTexture(0.3, 0.22);
-  brush.circle(tx - 15, ty - 60, 70, true); // irregular
-
-  brush.fill(harmonize("#5A8B48", 0.08), 50);
-  brush.fillBleed(0.2, "out");
-  brush.circle(tx + 35, ty - 55, 55, true);
-
-  // Pass 2: Darker mid-tone, tighter areas
-  brush.fill(harmonize("#3A6830", 0.06), 45);
-  brush.fillBleed(0.12, "out");
-  brush.fillTexture(0.25, 0.18);
-  brush.circle(tx, ty - 70, 50, true);
-
-  brush.fill(harmonize("#4A7538", 0.08), 40);
-  brush.fillBleed(0.14, "out");
-  brush.circle(tx - 35, ty - 45, 40, true);
-
-  // Pass 3: Darkest shadow accents within canopy — smallest areas
-  brush.fill(harmonize("#2A5020", 0.04), 35);
-  brush.fillBleed(0.08, "out");
-  brush.fillTexture(0.2, 0.15);
-  brush.circle(tx - 10, ty - 55, 30, true);
-
-  // --- Sunlit canopy edge: warm accent where light hits ---
-  brush.fill("#A8C060", 30);
-  brush.fillBleed(0.15, "out");
-  brush.circle(tx + 40, ty - 70, 28, true);
-
-  // --- Leaf texture: cpencil marks within canopy area ---
-  brush.noFill();
-  brush.noHatch();
-  brush.field("curved");
-  for (let i = 0; i < 30; i++) {
-    let angle = random(360);
-    let r = random(15, 60);
-    let lx = tx + cos(angle) * r * 0.9 + random(-10, 20);
-    let ly = (ty - 55) + sin(angle) * r * 0.6;
-    let w = random(0.25, 0.5);
-    let col = random() > 0.6 ? "#3A6028" : "#506B3A";
-    brush.set("cpencil", col, w);
-    brush.flowLine(lx, ly, random(8, 20), random(40, 140));
-  }
-  brush.noField();
+/** Long evening shadow, thrown down-left because the sun is at the upper right. */
+function drawOakShadow() {
+  paintShape(
+    [[806, 542], [770, 536], [690, 552], [560, 584], [430, 622], [400, 646], [500, 650], [640, 616], [740, 578]],
+    '#4A3B5C', { wash: 60, fill: 130, bleed: 0.12 }
+  );
 }
 
-// ----------------------------------------
-// GRASS: Directional flow lines
-// Dense near focal, sparse at edges
-// Color temperature shifts with depth
-// ----------------------------------------
 function drawGrass() {
-  brush.noFill();
-  brush.noHatch();
-  brush.field("curved");
-
-  for (let i = 0; i < 200; i++) {
-    let x = random(-20, 1220);
-    let y = random(500, 795);
-    let depth = (y - 500) / 295;  // 0 = far, 1 = near
-
-    // Skip more strokes in distance
-    if (depth < 0.2 && random() > 0.35) continue;
-
-    // Focal proximity affects density and weight
-    let ff = focalFade(x, y);
-    if (ff > 0.8 && random() > 0.5) continue; // thin out far from focal
-
-    let w = lerp(0.15, 0.5, depth) * lerp(1.2, 0.5, ff);
-    let len = lerp(8, 30, depth) * lerp(1.3, 0.7, ff);
-
-    // Color temperature: warm near sunlit areas, cool in shadow
-    let col;
-    if (x > 650 && x < 950 && y < 600) {
-      col = random() > 0.5 ? "#6B8E3A" : "#7BA048"; // warm near oak
-    } else if (depth < 0.3) {
-      col = "#7BA060"; // lighter distant
-    } else {
-      col = random() > 0.5 ? "#4A7C2E" : "#3D6B25"; // darker near
+  withField('curved', () => {
+    for (let i = 0; i < 560; i += 1) {
+      const depth = Math.sqrt(random()); // 0 = far, 1 = near
+      const x = random(-20, 1220);
+      const y = lerp(556, 796, depth);
+      const sunny = x > 760 && depth < 0.7;
+      const colours = sunny ? ['#8E9A34', '#B09A35', '#6F8530'] : ['#3F5F2B', '#54752F', '#33502E'];
+      brush.set('cpencil', random(colours), lerp(0.9, 2.2, depth));
+      brush.flowLine(x, y, random(12, 26) * lerp(0.6, 1.5, depth), random(70, 108));
     }
-
-    brush.set("cpencil", harmonize(col, 0.06), w);
-    brush.flowLine(x, y, len, random(70, 110) + random(-8, 8));
-  }
-
-  brush.noField();
+  });
 }
 
-// ----------------------------------------
-// COLOR ECHOES: Accent scattered at low opacity
-// Ties composition together through repeated hue
-// ----------------------------------------
-function drawColorEchoes() {
-  brush.noStroke();
-  brush.noHatch();
+// ---------------------------------------------------------------
+// Oak: the focal point, with the darkest darks and hardest edges
+// ---------------------------------------------------------------
+function drawOak() {
+  const { x, ground } = OAK;
+  const bark = '#4A3226';
 
-  // Warm accent echoes — very faint, scattered
-  brush.fill(PALETTE.accent, 12);
-  brush.fillBleed(0.45, "out");
-  brush.fillTexture(0.4, 0.3);
-  brush.circle(250, 620, 50);  // echo in left foreground
+  // Trunk flares into the roots and splits into two limbs
+  paintShape(
+    [
+      [x - 34, ground + 8], [x - 17, ground - 8], [x - 13, ground - 50], [x - 17, ground - 88], [x - 44, ground - 130],
+      [x - 32, ground - 134], [x - 4, ground - 102], [x + 6, ground - 102], [x + 34, ground - 142], [x + 46, ground - 136],
+      [x + 18, ground - 86], [x + 14, ground - 48], [x + 20, ground - 8], [x + 40, ground + 7], [x + 4, ground + 2]
+    ],
+    bark, { wash: 245, fill: 170, tint: '#2B1B16', bleed: 0.02, curve: 0.35 }
+  );
+  brush.set('charcoal', '#21140F', 0.8);
+  brush.spline([[x - 9, ground], [x - 7, ground - 48, 1.2], [x - 12, ground - 92, 0.8]], 0.5);
+  brush.spline([[x + 4, ground - 2], [x + 2, ground - 44, 1], [x + 5, ground - 90, 0.6]], 0.5);
 
-  brush.fill(PALETTE.accent, 10);
-  brush.fillBleed(0.5, "out");
-  brush.circle(1050, 380, 40); // echo near horizon right
+  // Leaf clusters from back to front: shaded ones first, sunlit ones last
+  const crown = ground - 196;
+  const clusters = [
+    [-92, 38, 62, 44], [96, 34, 64, 44], [-40, 54, 66, 40], [44, 56, 62, 38],
+    [-68, -14, 74, 54], [66, -18, 76, 54], [0, -44, 86, 58], [4, 8, 80, 52]
+  ];
+  for (const [dx, dy, rx, ry] of clusters) {
+    paintShape(blob(x + dx, crown + dy, rx, ry, 0.14), '#5C7A34', { wash: 190, fill: 190, tint: '#35582A', bleed: 0.08 });
+  }
+  for (const [dx, dy, rx, ry] of [[-84, 36, 52, 30], [-28, 48, 62, 28], [46, 58, 44, 22], [-58, -4, 36, 24]]) {
+    paintShape(blob(x + dx, crown + dy, rx, ry, 0.16), '#23401F', { wash: 70, fill: 180, bleed: 0.12 });
+  }
+  for (const [dx, dy, rx, ry] of [[84, -34, 46, 28], [30, -72, 48, 24], [112, 18, 30, 20], [38, -12, 34, 20]]) {
+    paintShape(blob(x + dx, crown + dy, rx, ry, 0.16), '#E3B94A', { wash: 95, fill: 150, tint: '#C99A2E', bleed: 0.12 });
+  }
 
-  brush.fill(PALETTE.accent, 8);
-  brush.fillBleed(0.5, "out");
-  brush.circle(500, 350, 35);  // echo in mid-sky
+  // Limbs showing through the gaps
+  brush.set('charcoal', bark, 0.7);
+  brush.spline([[x - 38, ground - 128], [x - 66, crown + 22, 0.9], [x - 100, crown + 6, 0.3]], 0.5);
+  brush.spline([[x + 40, ground - 138], [x + 62, crown + 14, 0.9], [x + 92, crown - 8, 0.3]], 0.5);
+  brush.spline([[x, ground - 104], [x + 4, crown + 10, 0.8], [x - 8, crown - 34, 0.2]], 0.4);
+
+  drawLeaves(x, crown);
 }
 
-// ----------------------------------------
-// PAPER GRAIN: Subtle final overlay
-// ----------------------------------------
-function drawGrain() {
-  stroke(97, 78, 59, 8);
-  for (let i = 0; i < 1200; i++) {
-    point(random(width), random(height));
+/** Small leaf marks inside and just past the crown, gold towards the sun and deep green away. */
+function drawLeaves(x, crown) {
+  for (let i = 0; i < 230; i += 1) {
+    const angle = random(360);
+    const reach = Math.sqrt(random()) * 1.08;
+    const lx = x + 150 * reach * cos(angle);
+    const ly = crown + 6 + 94 * reach * sin(angle);
+    const facesSun = (lx - x) * 0.7 - (ly - crown) > random(-10, 90);
+    brush.set('cpencil', facesSun ? random(['#D9A93A', '#B8A03A', '#8E9A34']) : random(['#1F3A1C', '#2F5226', '#47692D']), random(1.4, 2.6));
+    brush.line(lx, ly, lx + random(-9, 9), ly + random(-7, 4));
   }
+}
+
+function drawPaperGrain() {
+  stroke(97, 78, 59, 14);
+  for (let i = 0; i < 1500; i += 1) point(random(width), random(height));
   noStroke();
 }
 </script>

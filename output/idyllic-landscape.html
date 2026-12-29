@@ -1,702 +1,420 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Idyllic Landscape v2 — p5.brush Generative Art</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idyllic Landscape — p5.brush</title>
+  <!-- Exact versions with integrity hashes: a library update can never change the painting unnoticed. -->
+  <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.min.js" integrity="sha384-Cs48F1uukMPysq29xNsf/FZL5ZNGsPfi6lDSGOxo6dypVFFiWO9Q3YbRKoXPPBii" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5.brush@3.3.2/dist/p5.brush.js" integrity="sha384-Vwj1fYOH+xEtKijbs+Y6Nk2vyCZVvLsf5lCbG/4rYj0GGxKzoJsWMEXrVYkAVVVs" crossorigin="anonymous"></script>
   <style>
+    :root { color-scheme: dark; }
+
     body {
       margin: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
       min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
       background: #1a1a1a;
     }
+
+    /* The painting always fits the window. p5 sets inline sizes, hence !important. */
     canvas {
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      display: block;
+      width: auto !important;
+      height: auto !important;
+      max-width: min(1200px, calc(100vw - 40px));
+      max-height: calc(100vh - 40px);
+      max-height: calc(100dvh - 40px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
     }
   </style>
-  <!-- p5.js v2.x required for p5.brush v2 (registerAddon API) -->
-  <script src="https://cdn.jsdelivr.net/npm/p5@2.2.2/lib/p5.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/p5.brush@2.0.2-beta/dist/p5.brush.js"></script>
 </head>
 <body>
 <script>
 // ============================================================
-// Idyllic Landscape v2 — Artistic Overhaul
-// Generative Art with p5.brush v2
-// A scenic pasture with house, mountains, sunset, river & trees
-// Uses watercolor fills with curvature smoothing, fillTexture,
-// and NO pencil outlines on filled shapes.
+// Idyllic Landscape
+// A pasture at sunset: ochre house, purple mountains, a river,
+// fruit trees and a garden fence.
+//
+// Value plan: pale sky, mid-tone land, darks kept for the roof,
+// the door and the tree trunks. Painted back to front.
 // ============================================================
 
+const SEED = 42;
+
 function setup() {
-  createCanvas(1200, 800, WEBGL);
+  const canvas = createCanvas(1200, 800, WEBGL);
+  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
+  // Must come after createCanvas(), which resets the density to the screen's own.
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
+  canvas.attribute('role', 'img');
+  canvas.attribute(
+    'aria-label',
+    'Watercolour of an ochre house with a terracotta roof in a green pasture, beside a winding ' +
+      'blue river and fruit trees, with purple mountains and a golden sun behind.'
+  );
   angleMode(DEGREES);
+  brush.scaleBrushes(3); // multiplies the current scale, so call it exactly once
 }
 
 function draw() {
-  // p5.brush v2 initializes after setup — all brush calls must be in draw()
-  randomSeed(42);
-  brush.scaleBrushes(1.5);
-
-  // WEBGL origin is centered — shift to top-left for easier coordinates
-  translate(-width / 2, -height / 2);
-
-  // Warm paper background
+  // Both seeds are needed: p5.brush draws its vector fields from noise().
+  randomSeed(SEED);
+  noiseSeed(SEED);
+  translate(-width / 2, -height / 2); // WEBGL puts the origin in the centre
   background(252, 248, 240);
 
-  // Compose scene back-to-front for proper layering
   drawSky();
   drawSun();
+  drawClouds();
   drawMountains();
   drawPasture();
   drawRiver();
+  drawGrass();
   drawPath();
   drawHouse();
   drawFence();
   drawFruitTrees();
-  drawClouds();
 
   noLoop();
 }
 
-// ========================================
-// SKY — Layered watercolor sunset gradient
-// 4 overlapping bands: blue → lavender →
-// peach → gold, with fillTexture for grain
-// ========================================
-function drawSky() {
+// ---------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------
+
+/**
+ * Paints one closed shape in up to two passes.
+ *
+ * brush.fill() is translucent at any opacity, so on its own it cannot make a dark or
+ * solid shape. The flat wash() underneath sets how light or dark the shape reads, and
+ * the fill() on top adds watercolour texture and a soft edge.
+ *
+ * @param {number[][]} points - Corners as [x, y].
+ * @param {string} colour - Hex colour.
+ * @param {object} [paint]
+ * @param {number} [paint.wash=0] - Opacity of the flat pass, 0 to skip.
+ * @param {number} [paint.fill=0] - Opacity of the watercolour pass, 0 to skip.
+ * @param {string} [paint.tint] - Colour of the watercolour pass, if different.
+ * @param {number} [paint.bleed=0.06] - Edge spread. Small is crisp, 0.3 is very loose.
+ * @param {number} [paint.curve=0] - 0 keeps straight sides, 0.6 is rolling.
+ */
+function paintShape(points, colour, { wash = 0, fill = 0, tint = colour, bleed = 0.06, curve = 0 } = {}) {
   brush.noStroke();
   brush.noHatch();
-
-  // Upper sky — soft blue
-  brush.fill("#B5D8F7", 90);
-  brush.fillBleed(0.3, "out");
-  brush.fillTexture(0.5, 0.4);
-  brush.rect(0, 0, 1200, 280);
-
-  // Mid sky — lavender transition
-  brush.fill("#C9A3D4", 50);
-  brush.fillBleed(0.25, "out");
-  brush.fillTexture(0.4, 0.35);
-  brush.rect(0, 180, 1200, 200);
-
-  // Lower sky — warm peach
-  brush.fill("#F0B088", 65);
-  brush.fillBleed(0.3, "out");
-  brush.fillTexture(0.45, 0.4);
-  brush.rect(0, 300, 1200, 150);
-
-  // Horizon glow — golden warmth
-  brush.fill("#EDB95E", 55);
-  brush.fillBleed(0.35, "out");
-  brush.fillTexture(0.5, 0.45);
-  brush.rect(0, 380, 1200, 100);
-
-  // Warm glow band concentrated around the sun's x-position
-  brush.fill("#F5D89A", 30);
-  brush.fillBleed(0.4, "out");
-  brush.fillTexture(0.3, 0.3);
-  brush.rect(750, 250, 320, 160);
-}
-
-// ========================================
-// SUN — 5 concentric watercolor layers
-// Much more prominent than v1: larger,
-// higher opacity, positioned at (900, 300)
-// ========================================
-function drawSun() {
-  brush.noStroke();
-  brush.noHatch();
-  brush.fillTexture(0.3, 0.3);
-
-  // Outermost glow — very large, faint
-  brush.fill("#FFF3C4", 30);
-  brush.fillBleed(0.5, "out");
-  brush.circle(900, 300, 180);
-
-  // Outer glow — warm halo
-  brush.fill("#FDE68A", 40);
-  brush.fillBleed(0.45, "out");
-  brush.circle(900, 300, 130);
-
-  // Mid glow — warmer ring
-  brush.fill("#FFD97D", 55);
-  brush.fillBleed(0.35, "out");
-  brush.circle(900, 300, 90);
-
-  // Inner glow — bright
-  brush.fill("#FFA726", 70);
-  brush.fillBleed(0.25, "out");
-  brush.circle(900, 300, 55);
-
-  // Core — vivid golden center
-  brush.fill("#FFB74D", 90);
-  brush.fillBleed(0.2, "out");
-  brush.circle(900, 300, 30);
-}
-
-// ========================================
-// MOUNTAINS — Three ranges, NO strokes
-// Uses beginShape(0.6) curvature for
-// smooth rolling silhouettes. Each range
-// has fewer vertices for natural peaks.
-// ========================================
-function drawMountains() {
-  brush.noHatch();
-  brush.noStroke();  // KEY FIX: no pencil outlines
-
-  // --- Distant range: faint lavender (atmospheric haze) ---
-  brush.fill("#C5B9D8", 60);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.4, 0.5);
-
-  brush.beginShape(0.6);
-  brush.vertex(0, 480);
-  brush.vertex(0, 370);
-  brush.vertex(120, 320);
-  brush.vertex(280, 360);
-  brush.vertex(440, 295);
-  brush.vertex(600, 345);
-  brush.vertex(780, 285);
-  brush.vertex(960, 330);
-  brush.vertex(1100, 305);
-  brush.vertex(1200, 355);
-  brush.vertex(1200, 480);
-  brush.endShape(CLOSE);
-
-  // --- Mid range: medium purple ---
-  brush.fill("#8E7CAD", 75);
-  brush.fillBleed(0.12, "out");
-  brush.fillTexture(0.35, 0.45);
-
-  brush.beginShape(0.6);
-  brush.vertex(0, 480);
-  brush.vertex(0, 400);
-  brush.vertex(150, 355);
-  brush.vertex(320, 385);
-  brush.vertex(500, 340);
-  brush.vertex(680, 375);
-  brush.vertex(850, 335);
-  brush.vertex(1020, 370);
-  brush.vertex(1200, 395);
-  brush.vertex(1200, 480);
-  brush.endShape(CLOSE);
-
-  // --- Near range: dark blue-purple ---
-  brush.fill("#5C4D7D", 85);
-  brush.fillBleed(0.1, "out");
-  brush.fillTexture(0.3, 0.4);
-
-  brush.beginShape(0.6);
-  brush.vertex(0, 480);
-  brush.vertex(0, 440);
-  brush.vertex(180, 405);
-  brush.vertex(380, 430);
-  brush.vertex(560, 400);
-  brush.vertex(750, 425);
-  brush.vertex(940, 410);
-  brush.vertex(1100, 435);
-  brush.vertex(1200, 450);
-  brush.vertex(1200, 480);
-  brush.endShape(CLOSE);
-}
-
-// ========================================
-// PASTURE — Three rolling green hill layers
-// with beginShape(0.4) curvature + 300+
-// grass flow lines with directional bias
-// ========================================
-function drawPasture() {
-  brush.noHatch();
-  brush.noStroke();
-
-  // Background pasture — lightest green
-  brush.fill("#A4C639", 85);
-  brush.fillBleed(0.2, "out");
-  brush.fillTexture(0.35, 0.3);
-
-  brush.beginShape(0.4);
-  brush.vertex(0, 480);
-  brush.vertex(150, 470);
-  brush.vertex(300, 478);
-  brush.vertex(450, 465);
-  brush.vertex(600, 475);
-  brush.vertex(750, 460);
-  brush.vertex(900, 472);
-  brush.vertex(1050, 458);
-  brush.vertex(1200, 468);
-  brush.vertex(1200, 800);
-  brush.vertex(0, 800);
-  brush.endShape(CLOSE);
-
-  // Mid-ground — medium green
-  brush.fill("#7CB342", 70);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.3, 0.25);
-
-  brush.beginShape(0.4);
-  brush.vertex(0, 580);
-  brush.vertex(200, 565);
-  brush.vertex(400, 575);
-  brush.vertex(600, 560);
-  brush.vertex(800, 572);
-  brush.vertex(1000, 555);
-  brush.vertex(1200, 568);
-  brush.vertex(1200, 800);
-  brush.vertex(0, 800);
-  brush.endShape(CLOSE);
-
-  // Foreground — darkest green
-  brush.fill("#4E8C2A", 60);
-  brush.fillBleed(0.12, "out");
-  brush.fillTexture(0.25, 0.2);
-
-  brush.beginShape(0.4);
-  brush.vertex(0, 700);
-  brush.vertex(300, 690);
-  brush.vertex(600, 705);
-  brush.vertex(900, 688);
-  brush.vertex(1200, 698);
-  brush.vertex(1200, 800);
-  brush.vertex(0, 800);
-  brush.endShape(CLOSE);
-
-  // --- Grass texture: 300+ directional flow lines ---
-  // Denser near foreground, sparser in background
-  brush.field("curved");
-  brush.noFill();
-  brush.noHatch();
-
-  for (let i = 0; i < 320; i++) {
-    let x = random(0, 1200);
-    // Weighted toward foreground: more lines at higher y values
-    let y = random(490, 790);
-    let depth = (y - 490) / 300; // 0 = background, 1 = foreground
-
-    // Vary weight with depth for atmospheric perspective
-    let w = lerp(0.2, 0.5, depth);
-    // Vary color — lighter in background, darker in foreground
-    let col = random() > 0.5 ? "#4A7C2E" : "#3D6B25";
-    if (depth < 0.3) col = "#6B9E4A";
-
-    brush.set("cpencil", col, w);
-    // Directional bias: mostly upward (70-110°) with slight variation
-    let dir = random(70, 110) + random(-10, 10);
-    let len = random(12, 40) * lerp(0.6, 1.2, depth);
-    brush.flowLine(x, y, len, dir);
+  if (wash) brush.wash(colour, wash);
+  if (fill) {
+    brush.fill(tint, fill);
+    brush.fillBleed(bleed, 'out', null, bleed * 2); // tight bleed also means a crisp, dried edge
+    brush.fillTexture(0.35, 0.3);
   }
+  brush.beginShape(curve);
+  for (const [x, y] of points) brush.vertex(x, y);
+  brush.endShape(CLOSE);
+  brush.noWash();
+  brush.noFill();
 }
 
-// ========================================
-// RIVER — Wide flowing S-curve with high
-// curvature smoothing, white highlights,
-// and "waves" flow lines for water texture.
-// 3x wider than v1, perspective narrowing.
-// ========================================
-function drawRiver() {
-  brush.noHatch();
-  brush.noStroke();
+/** Corner points of an axis-aligned rectangle. */
+const rectangle = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
-  // Main river body — wide flowing shape
-  brush.fill("#81D4FA", 75);
-  brush.fillBleed(0.2, "out");
-  brush.fillTexture(0.4, 0.35);
-
-  // Wide S-curve: wider at bottom (~220px), narrower at top (~120px)
-  brush.beginShape(0.7);
-  // Left bank (top to bottom)
-  brush.vertex(520, 465);
-  brush.vertex(490, 510);
-  brush.vertex(455, 560);
-  brush.vertex(410, 615);
-  brush.vertex(365, 670);
-  brush.vertex(320, 725);
-  brush.vertex(280, 780);
-  brush.vertex(250, 800);
-  // Right bank (bottom to top)
-  brush.vertex(470, 800);
-  brush.vertex(500, 780);
-  brush.vertex(535, 725);
-  brush.vertex(570, 670);
-  brush.vertex(610, 615);
-  brush.vertex(645, 560);
-  brush.vertex(670, 510);
-  brush.vertex(640, 465);
-  brush.endShape(CLOSE);
-
-  // Deep center current — darker blue accent
-  brush.fill("#4FC3F7", 50);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.35, 0.3);
-
-  brush.beginShape(0.7);
-  brush.vertex(555, 465);
-  brush.vertex(530, 510);
-  brush.vertex(500, 560);
-  brush.vertex(460, 615);
-  brush.vertex(425, 670);
-  brush.vertex(390, 725);
-  brush.vertex(360, 780);
-  brush.vertex(340, 800);
-  brush.vertex(400, 800);
-  brush.vertex(420, 780);
-  brush.vertex(450, 725);
-  brush.vertex(485, 670);
-  brush.vertex(520, 615);
-  brush.vertex(555, 560);
-  brush.vertex(580, 510);
-  brush.vertex(605, 465);
-  brush.endShape(CLOSE);
-
-  // Deep center — darkest blue for depth
-  brush.fill("#039BE5", 35);
-  brush.fillBleed(0.12, "out");
-  brush.fillTexture(0.3, 0.25);
-
-  brush.beginShape(0.7);
-  brush.vertex(570, 470);
-  brush.vertex(550, 515);
-  brush.vertex(525, 565);
-  brush.vertex(488, 620);
-  brush.vertex(455, 675);
-  brush.vertex(425, 730);
-  brush.vertex(400, 785);
-  brush.vertex(395, 800);
-  brush.vertex(420, 800);
-  brush.vertex(440, 785);
-  brush.vertex(465, 730);
-  brush.vertex(498, 675);
-  brush.vertex(530, 620);
-  brush.vertex(560, 565);
-  brush.vertex(580, 515);
-  brush.vertex(590, 470);
-  brush.endShape(CLOSE);
-
-  // White/light highlights along the center — reflection
-  brush.noFill();
-  brush.noHatch();
-  brush.set("cpencil", "#E1F5FE", 0.5);
-  for (let i = 0; i < 15; i++) {
-    let t = random(0.05, 0.95);
-    let cx = lerp(580, 380, t);
-    let cy = lerp(470, 800, t);
-    brush.line(cx - random(5, 15), cy, cx + random(5, 15), cy);
+/** An uneven round outline: `wobble` is how far each point may stray from the ellipse. */
+function blob(x, y, rx, ry = rx, wobble = 0.12) {
+  const points = [];
+  const count = 13;
+  const turn = random(360);
+  for (let i = 0; i < count; i += 1) {
+    const angle = turn + (i / count) * 360 + random(-6, 6);
+    const reach = 1 + random(-wobble, wobble);
+    points.push([x + rx * reach * cos(angle), y + ry * reach * sin(angle)]);
   }
-
-  // Water texture — flow lines with "waves" field
-  brush.field("waves");
-  brush.set("rotring", "#1565C0", 0.3);
-  brush.noFill();
-  for (let i = 0; i < 65; i++) {
-    let t = random(0, 1);
-    let cx = lerp(580, 350, t);
-    let cy = lerp(470, 800, t);
-    let x = cx + random(-40, 40);
-    let y = cy + random(-15, 15);
-    brush.flowLine(x, y, random(15, 45), random(95, 135));
-  }
+  return points;
 }
 
-// ========================================
-// PATH — Faded brown watercolor from house
-// toward the river, grounding the scene
-// ========================================
-function drawPath() {
+/** A small solid dot. brush.circle() turns into a square below a radius of about 5. */
+function dab(x, y, radius, colour) {
   brush.noStroke();
-  brush.noHatch();
-
-  brush.fill("#C4A882", 35);
-  brush.fillBleed(0.2, "out");
-  brush.fillTexture(0.4, 0.3);
-
-  // Gentle curved path from house area toward river
-  brush.beginShape(0.5);
-  brush.vertex(650, 655);
-  brush.vertex(610, 675);
-  brush.vertex(565, 695);
-  brush.vertex(530, 720);
-  brush.vertex(510, 740);
-  brush.vertex(540, 745);
-  brush.vertex(575, 725);
-  brush.vertex(620, 700);
-  brush.vertex(665, 675);
-  brush.vertex(690, 660);
-  brush.endShape(CLOSE);
+  brush.wash(colour, 245);
+  brush.polygon(blob(x, y, radius, radius, 0.1));
+  brush.noWash();
 }
 
-// ========================================
-// HOUSE — Clean watercolor, NO hatching,
-// NO pencil strokes. Warm ochre body,
-// terracotta roof, door, windows, chimney.
-// Repositioned to right-center (650-850).
-// ========================================
-function drawHouse() {
+/** One round, soft-edged watercolour bloom. */
+function bloom(x, y, radius, colour, opacity, bleed) {
   brush.noStroke();
-  brush.noHatch();
-
-  // --- Ground shadow beneath house ---
-  brush.fill("#2E5016", 25);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.3, 0.2);
-  brush.beginShape(0.6);
-  brush.vertex(635, 660);
-  brush.vertex(680, 668);
-  brush.vertex(750, 672);
-  brush.vertex(830, 668);
-  brush.vertex(870, 660);
-  brush.vertex(830, 665);
-  brush.vertex(750, 668);
-  brush.vertex(680, 665);
-  brush.endShape(CLOSE);
-
-  // --- House body: warm ochre watercolor ---
-  brush.fill("#D4A060", 90);
-  brush.fillBleed(0.1, "out");
-  brush.fillTexture(0.45, 0.35);
-  brush.rect(660, 520, 200, 140);
-
-  // --- Roof: terracotta, slight curvature for hand-drawn feel ---
-  brush.fill("#A0522D", 92);
-  brush.fillBleed(0.1, "out");
-  brush.fillTexture(0.4, 0.3);
-
-  brush.beginShape(0.15);
-  brush.vertex(640, 520);
-  brush.vertex(760, 435);
-  brush.vertex(880, 520);
-  brush.endShape(CLOSE);
-
-  // --- Door: dark brown filled rect ---
-  brush.fill("#4E342E", 95);
-  brush.fillBleed(0.05, "out");
-  brush.fillTexture(0.3, 0.2);
-  brush.rect(740, 590, 40, 70);
-
-  // Door knob — short thick marker line (solid dot fix)
+  brush.fill(colour, opacity);
+  brush.fillBleed(bleed, 'out', null, 0.8);
+  brush.fillTexture(0.3, 0.15);
+  brush.circle(x, y, radius);
   brush.noFill();
-  brush.set("marker", "#FDD835", 3);
-  brush.line(770, 628, 772, 630);
-
-  // --- Windows: sky blue with thin cross bars ---
-  brush.noStroke();
-  brush.fill("#87CEEB", 80);
-  brush.fillBleed(0.06, "out");
-  brush.fillTexture(0.2, 0.15);
-
-  // Left window
-  brush.rect(690, 550, 32, 32);
-  // Right window
-  brush.rect(800, 550, 32, 32);
-
-  // Cross bars on windows — thin pencil
-  brush.noFill();
-  brush.set("2H", "#5D4037", 0.5);
-  // Left window cross
-  brush.line(706, 550, 706, 582);
-  brush.line(690, 566, 722, 566);
-  // Right window cross
-  brush.line(816, 550, 816, 582);
-  brush.line(800, 566, 832, 566);
-
-  // --- Chimney ---
-  brush.noStroke();
-  brush.fill("#795548", 92);
-  brush.fillBleed(0.06, "out");
-  brush.fillTexture(0.3, 0.2);
-  brush.rect(820, 458, 30, 62);
-
-  // Chimney smoke — wispy flow lines with "curved" field for gentle drift
-  brush.noFill();
-  brush.noHatch();
-  brush.field("curved");
-  brush.set("cpencil", "#B0BEC5", 0.4);
-  brush.flowLine(835, 448, 35, -80);
-  brush.flowLine(832, 440, 30, -70);
-  brush.flowLine(838, 432, 25, -85);
-  brush.flowLine(830, 425, 20, -75);
-  brush.flowLine(840, 418, 18, -90);
-}
-
-// ========================================
-// FENCE — Short parallel lines near house
-// forming a garden fence for added detail
-// ========================================
-function drawFence() {
-  brush.noFill();
-  brush.noHatch();
-  brush.set("2H", "#6D4C3A", 0.6);
-
-  // Fence posts along the front of the house
-  let fenceY = 660;
-  let fenceStartX = 640;
-  let fenceEndX = 660; // Left side of house
-  // Left side fence posts
-  for (let x = fenceStartX - 80; x < fenceEndX; x += 12) {
-    brush.line(x, fenceY - 22, x, fenceY);
-  }
-  // Right side fence posts
-  for (let x = 860; x < 940; x += 12) {
-    brush.line(x, fenceY - 22, x, fenceY);
-  }
-
-  // Horizontal rail — top
-  brush.set("2H", "#6D4C3A", 0.4);
-  brush.line(fenceStartX - 80, fenceY - 18, fenceEndX, fenceY - 18);
-  brush.line(860, fenceY - 18, 940, fenceY - 18);
-  // Horizontal rail — bottom
-  brush.line(fenceStartX - 80, fenceY - 6, fenceEndX, fenceY - 6);
-  brush.line(860, fenceY - 6, 940, fenceY - 6);
-}
-
-// ========================================
-// FRUIT TREES — Natural clustering with
-// larger canopies, thicker trunks, and
-// solid fruit dots (short marker lines).
-// Cluster: 3 left, 2 right, 1 distant.
-// ========================================
-function drawFruitTrees() {
-  // Left cluster — 3 trees with varied sizes
-  drawTree(100, 535, 80, "#C62828");
-  drawTree(180, 545, 70, "#F9A825");
-  drawTree(260, 540, 75, "#C62828");
-
-  // Right cluster — 2 trees
-  drawTree(960, 530, 85, "#E65100");
-  drawTree(1060, 540, 72, "#C62828");
-
-  // Distant small tree (between house and right cluster)
-  drawTree(1140, 550, 50, "#F9A825");
 }
 
 /**
- * Draws a single fruit tree with charcoal trunk,
- * watercolor canopy layers, and solid fruit dots.
- * Uses 5-6 overlapping circles for canopy,
- * 3 trunk lines for thickness, and short marker
- * lines for solid fruit instead of hollow rings.
+ * Runs `strokes` with a vector field switched on, and always switches it off again.
+ * A field left on bends every later line, rectangle and circle.
  */
-function drawTree(x, y, size, fruitColor) {
-  // --- Ground shadow beneath tree ---
-  brush.noStroke();
-  brush.noHatch();
-  brush.fill("#2E5016", 20);
-  brush.fillBleed(0.12, "out");
-  brush.fillTexture(0.2, 0.15);
-  brush.beginShape(0.6);
-  let sy = y + size * 0.7;
-  brush.vertex(x - size * 0.4, sy);
-  brush.vertex(x - size * 0.1, sy + 6);
-  brush.vertex(x + size * 0.2, sy + 6);
-  brush.vertex(x + size * 0.5, sy);
-  brush.vertex(x + size * 0.2, sy + 3);
-  brush.vertex(x - size * 0.1, sy + 3);
-  brush.endShape(CLOSE);
+function withField(name, strokes) {
+  brush.field(name);
+  strokes();
+  brush.noField();
+}
 
-  // --- Trunk: 3 charcoal lines for natural thickness ---
-  brush.noFill();
-  brush.noHatch();
-  brush.set("charcoal", "#5D4037", 2.5);
-  brush.line(x - 3, y - size * 0.1, x - 5, y + size * 0.7);
-  brush.line(x + 1, y - size * 0.05, x + 2, y + size * 0.7);
-  brush.line(x + 5, y, x + 8, y + size * 0.65);
+// ---------------------------------------------------------------
+// Sky: blue above, lavender between, peach and gold at the horizon
+// ---------------------------------------------------------------
+function drawSky() {
+  // A plain gradient carries the colour change, so no wash has to end in a visible band
+  const stops = [[0, '#9CC6EA'], [0.24, '#C9D6EE'], [0.4, '#E3CBE0'], [0.52, '#F6C8A6'], [0.62, '#F8D58E']];
+  noStroke();
+  beginShape(QUAD_STRIP);
+  for (const [stop, colour] of stops) {
+    fill(colour);
+    vertex(0, stop * height);
+    vertex(width, stop * height);
+  }
+  endShape();
 
-  // Branch hints — slightly thicker
-  brush.set("2H", "#795548", 0.8);
-  brush.line(x, y - size * 0.2, x - size * 0.35, y - size * 0.15);
-  brush.line(x, y - size * 0.25, x + size * 0.4, y - size * 0.2);
-  brush.line(x - 2, y - size * 0.1, x - size * 0.25, y + size * 0.05);
+  // Loose pigment on top keeps the gradient from looking printed
+  bloom(130, 40, 230, '#7FB2E0', 45, 0.25);
+  bloom(620, 10, 210, '#86B7E2', 40, 0.25);
+  bloom(1130, 40, 170, '#8FBCE4', 40, 0.25);
+  bloom(330, 270, 170, '#D8A9CB', 36, 0.25);
+}
 
-  // --- Main canopy: 5-6 overlapping watercolor circles ---
-  brush.noStroke();
-  brush.fillTexture(0.35, 0.3);
+// ---------------------------------------------------------------
+// Sun: loose warm halos around a solid golden disc
+// ---------------------------------------------------------------
+function drawSun() {
+  bloom(900, 285, 120, '#FFE08A', 90, 0.1);
+  bloom(900, 285, 78, '#FFC95C', 120, 0.06);
+  paintShape(blob(900, 285, 42, 42, 0.02), '#FFC04A', { wash: 225, fill: 130, tint: '#FF9F2E', bleed: 0.03, curve: 0.6 });
+}
 
-  // Large central canopy blob
-  brush.fill("#2E7D32", 70);
-  brush.fillBleed(0.25, "out");
-  brush.circle(x, y - size * 0.4, size * 0.6);
-
-  // Left secondary blob
-  brush.fill("#388E3C", 55);
-  brush.fillBleed(0.2, "out");
-  brush.circle(x - size * 0.3, y - size * 0.25, size * 0.45);
-
-  // Right secondary blob
-  brush.fill("#388E3C", 55);
-  brush.fillBleed(0.2, "out");
-  brush.circle(x + size * 0.32, y - size * 0.3, size * 0.48);
-
-  // Top highlight
-  brush.fill("#43A047", 40);
-  brush.fillBleed(0.2, "out");
-  brush.circle(x + size * 0.08, y - size * 0.58, size * 0.32);
-
-  // Lower left fill
-  brush.fill("#2E7D32", 45);
-  brush.fillBleed(0.18, "out");
-  brush.circle(x - size * 0.15, y - size * 0.12, size * 0.35);
-
-  // Lower right fill
-  brush.fill("#43A047", 35);
-  brush.fillBleed(0.18, "out");
-  brush.circle(x + size * 0.2, y - size * 0.08, size * 0.3);
-
-  // --- Fruit dots: short thick marker lines (solid dots, not hollow rings) ---
-  brush.noFill();
-  brush.noHatch();
-  for (let i = 0; i < 12; i++) {
-    let angle = random(0, 360);
-    let r = random(size * 0.1, size * 0.5);
-    let fx = x + r * cos(angle);
-    let fy = (y - size * 0.35) + r * sin(angle) * 0.7;
-    // Short thick marker line creates a solid dot
-    brush.set("marker", fruitColor, 3);
-    brush.line(fx, fy, fx + 2, fy + 2);
+function drawClouds() {
+  for (const [x, y, size] of [[172, 118, 1.15], [602, 84, 0.95], [1068, 126, 0.8], [402, 192, 0.6]]) {
+    // Flat base, billowing top
+    const outline = [
+      [-86, 14], [-78, -8], [-54, -14], [-36, -36], [-4, -42], [20, -26], [48, -28], [66, -8], [90, 0], [92, 14], [0, 18]
+    ].map(([dx, dy]) => [x + dx * size, y + dy * size + random(-3, 3)]);
+    paintShape(outline, '#FFFDF8', { wash: 170, fill: 70, tint: '#C9B8D6', bleed: 0.08, curve: 0.7 });
   }
 }
 
-// ========================================
-// CLOUDS — 3-4 soft white watercolor blobs
-// in upper sky for atmospheric depth
-// ========================================
-function drawClouds() {
-  brush.noStroke();
-  brush.noHatch();
-  brush.fillTexture(0.5, 0.45);
+// ---------------------------------------------------------------
+// Mountains: three ranges, darker and crisper as they come nearer
+// ---------------------------------------------------------------
+function drawMountains() {
+  paintShape(
+    [[-40, 490], [-40, 372], [95, 318], [240, 362], [430, 286], [560, 342], [775, 296], [930, 344], [1090, 300], [1240, 356], [1240, 490]],
+    '#B9A9D2', { wash: 70, fill: 150, bleed: 0.06, curve: 0.5 }
+  );
+  paintShape(
+    [[-40, 490], [-40, 404], [120, 352], [310, 398], [475, 338], [690, 392], [840, 350], [1030, 384], [1240, 372], [1240, 490]],
+    '#8E7CAD', { wash: 95, fill: 170, bleed: 0.05, curve: 0.5 }
+  );
+  paintShape(
+    [[-40, 490], [-40, 432], [160, 402], [345, 438], [540, 398], [720, 430], [955, 406], [1110, 438], [1240, 420], [1240, 490]],
+    '#5C4D7D', { wash: 120, fill: 190, bleed: 0.04, curve: 0.5 }
+  );
+}
 
-  // Cloud 1 — upper left
-  brush.fill("#FFFFFF", 25);
-  brush.fillBleed(0.4, "out");
-  brush.circle(200, 120, 60);
-  brush.fill("#FFFFFF", 20);
-  brush.circle(250, 115, 45);
-  brush.fill("#FFFFFF", 22);
-  brush.circle(160, 125, 40);
+// ---------------------------------------------------------------
+// Pasture: three rolling layers, warm and light far off, deep in front
+// ---------------------------------------------------------------
+function drawPasture() {
+  paintShape(
+    [[-40, 478], [140, 466], [310, 480], [470, 462], [640, 474], [820, 458], [980, 472], [1240, 460], [1240, 840], [-40, 840]],
+    '#B5CC68', { wash: 215, fill: 170, tint: '#93B53C', bleed: 0.02, curve: 0.4 }
+  );
+  paintShape(
+    [[-40, 590], [170, 566], [390, 582], [640, 556], [860, 578], [1030, 556], [1240, 574], [1240, 840], [-40, 840]],
+    '#7FAE45', { wash: 80, fill: 190, tint: '#6B9E36', bleed: 0.05, curve: 0.4 }
+  );
+  paintShape(
+    [[-40, 712], [260, 690], [560, 716], [880, 688], [1240, 706], [1240, 840], [-40, 840]],
+    '#4E8C2A', { wash: 85, fill: 210, tint: '#3F7A22', bleed: 0.06, curve: 0.4 }
+  );
+}
 
-  // Cloud 2 — upper center-right
-  brush.fill("#FFFFFF", 22);
-  brush.fillBleed(0.4, "out");
-  brush.circle(700, 90, 50);
-  brush.fill("#FFFFFF", 18);
-  brush.circle(740, 85, 38);
-  brush.fill("#FFFFFF", 20);
-  brush.circle(665, 95, 35);
+/** Grass strokes: longer, darker and heavier towards the viewer. */
+function drawGrass() {
+  withField('curved', () => {
+    for (let i = 0; i < 520; i += 1) {
+      const depth = Math.sqrt(random()); // 0 = far, 1 = near; the root favours the foreground
+      const x = random(width);
+      const y = lerp(492, 795, depth);
+      const nearRiver = Math.abs(x - riverCentre(y)) < riverHalfWidth(y) + 14;
+      const nearHouse = x > 630 && x < 890 && y > 500 && y < 672;
+      if (nearRiver || nearHouse) continue;
 
-  // Cloud 3 — far right, near sun
-  brush.fill("#FFF8E1", 20);
-  brush.fillBleed(0.35, "out");
-  brush.circle(1050, 140, 42);
-  brush.fill("#FFF8E1", 16);
-  brush.circle(1085, 135, 32);
+      brush.set('cpencil', depth < 0.35 ? '#6B9E3A' : random(['#3F7A22', '#2F6420', '#5C8F2B']), lerp(1, 2.1, depth));
+      brush.flowLine(x, y, random(12, 26) * lerp(0.6, 1.3, depth), random(72, 108));
+    }
+  });
+}
 
-  // Cloud 4 — left of center
-  brush.fill("#FFFFFF", 18);
-  brush.fillBleed(0.35, "out");
-  brush.circle(420, 160, 35);
-  brush.fill("#FFFFFF", 15);
-  brush.circle(450, 155, 28);
+// ---------------------------------------------------------------
+// River: an S-curve that narrows into the distance
+// ---------------------------------------------------------------
+const riverCentre = (y) => {
+  const t = (y - 466) / 334; // 0 at the far bank, 1 at the bottom edge
+  return lerp(588, 330, t) + Math.sin(t * Math.PI * 1.9) * 42;
+};
+const riverHalfWidth = (y) => lerp(16, 122, ((y - 466) / 334) ** 1.25);
+
+/** Outline of the river, scaled across its width by `share`. */
+function riverShape(share) {
+  const left = [];
+  const right = [];
+  for (let y = 466; y <= 846; y += 38) {
+    left.push([riverCentre(y) - riverHalfWidth(y) * share, y]);
+    right.unshift([riverCentre(y) + riverHalfWidth(y) * share, y]);
+  }
+  return [...left, ...right];
+}
+
+function drawRiver() {
+  paintShape(riverShape(1), '#7CC3EA', { wash: 190, fill: 150, tint: '#4FA9DC', bleed: 0.02, curve: 0.4 });
+  paintShape(riverShape(0.55), '#2E8FCB', { fill: 190, bleed: 0.12, curve: 0.4 });
+
+  // Ripples: short strokes lying across the flow, wider towards the viewer
+  for (let i = 0; i < 70; i += 1) {
+    const y = lerp(480, 796, Math.sqrt(random()));
+    const reach = riverHalfWidth(y);
+    const x = riverCentre(y) + random(-0.75, 0.75) * reach;
+    const half = random(0.08, 0.22) * reach;
+    brush.set('cpencil', random(['#F2FBFF', '#F2FBFF', '#1F6FA8']), 1.7);
+    brush.line(x - half, y, x + half, y + random(-1.5, 1.5));
+  }
+}
+
+function drawPath() {
+  paintShape(
+    [[742, 660], [700, 684], [640, 700], [575, 724], [520, 752], [548, 764], [612, 742], [680, 720], [748, 698], [792, 662]],
+    '#D2B183', { wash: 190, fill: 110, bleed: 0.05, curve: 0.5 }
+  );
+}
+
+// ---------------------------------------------------------------
+// House: the focal point. Crisp edges, strongest darks.
+// ---------------------------------------------------------------
+function drawHouse() {
+
+  // Shadow on the ground, falling away from the sun
+  paintShape(
+    [[628, 660], [700, 652], [866, 654], [896, 662], [800, 676], [660, 674]],
+    '#2E5016', { wash: 70, fill: 150, bleed: 0.12, curve: 0.5 }
+  );
+
+  paintShape(rectangle(812, 446, 28, 66), '#7A5546', { wash: 235, fill: 110, bleed: 0.02 }); // chimney
+  paintShape(rectangle(660, 515, 200, 145), '#E6BE84', { wash: 235, fill: 190, tint: '#CE9145', bleed: 0.02 });
+  paintShape(rectangle(660, 515, 58, 145), '#A8713A', { fill: 170, bleed: 0.06 }); // shaded side
+  paintShape([[638, 524], [760, 432], [882, 524]], '#C0643C', { wash: 235, fill: 210, tint: '#8E3A1E', bleed: 0.02 });
+
+  paintShape(rectangle(740, 588, 40, 72), '#4E342E', { wash: 245, fill: 100, bleed: 0.02 });
+  dab(772, 626, 2.6, '#FDD835');
+
+  for (const x of [688, 800]) {
+    paintShape(rectangle(x, 548, 34, 34), '#BFE3F2', { wash: 245, fill: 70, tint: '#6FAFD0', bleed: 0.02 });
+    brush.set('pen', '#4E342E', 0.7);
+    brush.rect(x, 548, 34, 34);
+    brush.line(x + 17, 548, x + 17, 582);
+    brush.line(x, 565, x + 34, 565);
+  }
+
+  // A few loose pencil lines hold the watercolour together
+  brush.set('2B', '#5D3A22', 1.3);
+  brush.line(660, 526, 660, 660);
+  brush.line(860, 526, 860, 660);
+  brush.line(638, 525, 760, 432);
+  brush.line(760, 432, 882, 525);
+  brush.line(638, 525, 882, 525);
+
+  // Chimney smoke
+  withField('curved', () => {
+    brush.set('cpencil', '#8D99A6', 2.2);
+    for (let i = 0; i < 9; i += 1) {
+      brush.flowLine(824 + random(-7, 9), 440 - i * 9, random(16, 30), random(68, 100));
+    }
+  });
+}
+
+// ---------------------------------------------------------------
+// Fence: hand-set posts, so neither spacing nor height is regular
+// ---------------------------------------------------------------
+function drawFence() {
+  for (const [from, to] of [[568, 652], [872, 976]]) {
+    brush.set('pen', '#5A3D2B', 1.5);
+    for (let x = from; x <= to; x += 13 + random(-2.5, 2.5)) {
+      brush.line(x, 664 + random(-1, 2), x + random(-1.5, 1.5), 638 + random(-3, 3));
+    }
+    brush.set('pen', '#6D4C3A', 1);
+    brush.line(from - 5, 644, to + 5, 645);
+    brush.line(from - 5, 655, to + 5, 654);
+  }
+}
+
+// ---------------------------------------------------------------
+// Fruit trees: three on the left, two on the right, one far off
+// ---------------------------------------------------------------
+function drawFruitTrees() {
+  drawTree(1142, 520, 46, '#F9A825');
+  drawTree(182, 524, 62, '#F9A825');
+  drawTree(268, 548, 74, '#C62828');
+  drawTree(98, 546, 82, '#C62828');
+  drawTree(1066, 552, 72, '#C62828');
+  drawTree(964, 548, 88, '#E65100');
+}
+
+/**
+ * @param {number} x - Centre of the trunk.
+ * @param {number} y - Middle of the tree, roughly where the branches start.
+ * @param {number} size - Overall scale in pixels.
+ * @param {string} fruit - Fruit colour.
+ */
+function drawTree(x, y, size, fruit) {
+  const foot = y + size * 0.62;
+
+  // Ground shadow
+  paintShape(
+    [[x - size * 0.45, foot], [x, foot - 5], [x + size * 0.5, foot], [x + size * 0.1, foot + 7]],
+    '#2E5016', { wash: 50, fill: 140, bleed: 0.15, curve: 0.5 }
+  );
+
+  // Trunk: a solid tapering shape, then charcoal for bark
+  const top = y - size * 0.12;
+  const half = size * 0.075;
+  paintShape(
+    [[x - half * 0.7, top], [x + half * 0.7, top], [x + half, foot - 6], [x + half * 1.7, foot], [x - half * 1.6, foot], [x - half, foot - 6]],
+    '#5D4037', { wash: 225, fill: 130, tint: '#3E2723', bleed: 0.03 }
+  );
+  brush.set('charcoal', '#2F1D17', size / 95);
+  brush.line(x + half * 0.5, top, x + half * 0.8, foot - 2);
+
+  // Canopy: a mid-green mass, shade gathered lower left, sunlit leaves upper right
+  const crown = y - size * 0.42;
+  paintShape(blob(x, crown, size * 0.6, size * 0.5, 0.1), '#5E9A4A', { wash: 150, fill: 200, tint: '#2E7D32', bleed: 0.09, curve: 0.5 });
+  paintShape(blob(x - size * 0.16, crown + size * 0.14, size * 0.4, size * 0.3), '#1B5E20', { fill: 190, bleed: 0.14, curve: 0.5 });
+  paintShape(blob(x + size * 0.2, crown - size * 0.16, size * 0.3, size * 0.24), '#A8CC4E', { wash: 60, fill: 150, bleed: 0.14, curve: 0.5 });
+
+  // Leaf marks break up the outline
+  brush.set('cpencil', '#24561F', size / 45);
+  for (let i = 0; i < 26; i += 1) {
+    const angle = random(360);
+    const reach = random(0.35, 1.05);
+    const lx = x + size * 0.6 * reach * cos(angle);
+    const ly = crown + size * 0.5 * reach * sin(angle);
+    brush.line(lx, ly, lx + random(-6, 6), ly + random(-6, 2));
+  }
+
+  // Fruit
+  for (let i = 0; i < 13; i += 1) {
+    const angle = random(360);
+    const reach = Math.sqrt(random()) * size * 0.52;
+    dab(x + reach * cos(angle), crown + reach * sin(angle) * 0.8, random(2.8, 4.2) * (size / 75), fruit);
+  }
 }
 </script>
 </body>

@@ -3,682 +3,378 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>p5.brush — Rain on Elm Street</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/p5.brush@2.0.0-beta"></script>
+  <title>Rain on Elm Street — p5.brush</title>
+  <!-- Exact versions with integrity hashes: a library update can never change the painting unnoticed. -->
+  <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.min.js" integrity="sha384-Cs48F1uukMPysq29xNsf/FZL5ZNGsPfi6lDSGOxo6dypVFFiWO9Q3YbRKoXPPBii" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5.brush@3.3.2/dist/p5.brush.js" integrity="sha384-Vwj1fYOH+xEtKijbs+Y6Nk2vyCZVvLsf5lCbG/4rYj0GGxKzoJsWMEXrVYkAVVVs" crossorigin="anonymous"></script>
   <style>
-    :root {
-      color-scheme: dark;
-      --frame-shadow: rgba(10, 8, 25, 0.55);
-      --page-top: #1c1a28;
-      --page-bottom: #0e0d17;
-    }
+    :root { color-scheme: dark; }
 
-    html,
     body {
       margin: 0;
-      min-height: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at 50% 30%, rgba(40, 35, 60, 0.5), transparent 60%), linear-gradient(180deg, #1c1a28, #0e0d17);
     }
 
-    body {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      overflow: hidden;
-      background:
-        radial-gradient(ellipse at 50% 30%, rgba(40, 35, 60, 0.5), transparent 60%),
-        linear-gradient(180deg, var(--page-top), var(--page-bottom));
-      font-family: Georgia, "Times New Roman", serif;
-    }
-
+    /* The painting always fits the window. p5 sets inline sizes, hence !important. */
     canvas {
       display: block;
       width: auto !important;
       height: auto !important;
-      max-width: min(100vw - 40px, 1400px);
+      max-width: min(1200px, calc(100vw - 40px));
       max-height: calc(100vh - 40px);
-      border-radius: 14px;
-      box-shadow: 0 22px 55px var(--frame-shadow);
+      max-height: calc(100dvh - 40px);
+      box-shadow: 0 16px 48px rgba(5, 4, 15, 0.6);
     }
   </style>
 </head>
 <body>
 <script>
-// ═══════════════════════════════════════════════════════════════
-// "Rain on Elm Street"
+// ============================================================
+// Rain on Elm Street
 // A quiet city street on a rainy evening at dusk.
-// Warm golden light vs cool blue-violet sky. Wet pavement mirrors.
-// ═══════════════════════════════════════════════════════════════
+//
+// Focal point: the lit shop and streetlamp, right of centre.
+// Value plan:  dark buildings frame warm windows; the brightest
+//              lights sit against the darkest walls.
+// Temperature: cool blue-violet everywhere except the lamplight.
+// ============================================================
 
-const SCENE_SEED = 42;
+const SEED = 42;
+const STREET_Y = 560; // where the buildings meet the wet pavement
+const LAMP = { x: 742, y: 300 };
 
-// ── Artistic Plan ──────────────────────────────────────────────
-// Focal: Lit shop + streetlamp at right-third (~620, 430)
-// Value: Dark building mass frames warm window glow — strongest
-//        contrast at the focal shop front.
-// Temperature: Cool blue-violet sky/shadows vs warm amber windows.
-// Edges: Hard at focal shop, soft on mid buildings, lost on distant.
-// Medium: Watercolor wash + charcoal + marker accent lights.
-// Fill budget: ~30 shapes (well under 50 limit).
-
-const FOCAL = { x: 620, y: 430, r: 280 };
-const STREET_Y = 500;
-
-// Mother color — warm amber binds cool and warm together
-const MOTHER = "#c48840";
-
-// ── Helpers ────────────────────────────────────────────────────
-
-// Tint any color toward the mother hue for palette harmony.
-// Returns a hex string — p5.brush API requires strings, not p5.Color objects.
-function harmonize(hexCol, amount) {
-  let c = color(hexCol);
-  let m = color(MOTHER);
-  let result = lerpColor(c, m, amount);
-  let r = red(result), g = green(result), b = blue(result);
-  return '#' + [r, g, b].map(v =>
-    Math.round(v).toString(16).padStart(2, '0')
-  ).join('');
-}
-
-// 0 at focal center → 1 at influence edge
-function focalFade(x, y) {
-  return constrain(dist(x, y, FOCAL.x, FOCAL.y) / FOCAL.r, 0, 1);
-}
-
-// Workaround: brush.polygon() crashes on 4-vertex shapes due to a
-// triangulation bug in p5.brush v2 (t.reduce(...).map is not a function).
-// Using beginShape/vertex/endShape avoids the broken code path.
-function safePolygon(verts) {
-  brush.beginShape(0);
-  for (let [x, y] of verts) brush.vertex(x, y);
-  brush.endShape(CLOSE);
-}
-
-// ── Main Setup ─────────────────────────────────────────────────
+const LIGHT = { pale: '#FFE9A8', gold: '#F9C74F', amber: '#EE9A3A', ember: '#D97B2B' };
 
 function setup() {
-  createCanvas(1200, 900, WEBGL);
-  pixelDensity(Math.min(window.devicePixelRatio || 1, 2));
-  brush.load();
-
-  randomSeed(SCENE_SEED);
-  noiseSeed(SCENE_SEED);
+  const canvas = createCanvas(1200, 900, WEBGL);
+  // Above 2x the extra pixels cost a lot of paint time and add no visible detail.
+  // Must come after createCanvas(), which resets the density to the screen's own.
+  pixelDensity(Math.min(window.devicePixelRatio, 2));
+  canvas.attribute('role', 'img');
+  canvas.attribute(
+    'aria-label',
+    'Rainy city street at dusk: dark buildings with warm lit windows, a glowing corner shop under ' +
+      'a red awning, a streetlamp, and three people with umbrellas reflected in the wet pavement.'
+  );
   angleMode(DEGREES);
+  brush.scaleBrushes(3); // multiplies the current scale, so call it exactly once
+}
 
-  // Cool-tinted paper sets the evening mood
-  background(225, 222, 232);
-  translate(-width / 2, -height / 2);
+function draw() {
+  // Both seeds are needed: p5.brush draws its vector fields from noise().
+  randomSeed(SEED);
+  noiseSeed(SEED);
+  translate(-width / 2, -height / 2); // WEBGL puts the origin in the centre
+  background(30, 32, 62);
 
-  // Back-to-front layer composition
   drawSky();
   drawDistantBuildings();
-  drawLeftBuildings();
-  drawRightBuildings();
+  drawSideBuildings();
   drawFocalBuilding();
   drawStreet();
-  drawStreetlamp();
-  drawLitWindows();
   drawReflections();
+  drawStreetlamp();
   drawPedestrians();
   drawRain();
-  drawFinishing();
 
   noLoop();
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 1. SKY — Overlapping blooms in blue-violet (NOT horizontal bands)
-//    Darker at top, urban light pollution glow near horizon.
-//    ~10 fills
-// ═══════════════════════════════════════════════════════════════
+// ---------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------
 
+/**
+ * Paints one closed shape: flat value first, watercolour on top.
+ *
+ * brush.fill() is translucent at any opacity, so on its own it cannot make a dark or
+ * solid shape. The wash() underneath sets how light or dark the shape reads.
+ *
+ * @param {number[][]} points - Corners as [x, y].
+ * @param {string} colour - Hex colour.
+ * @param {object} [paint]
+ * @param {number} [paint.wash=0] - Opacity of the flat pass, 0 to skip.
+ * @param {number} [paint.fill=0] - Opacity of the watercolour pass, 0 to skip.
+ * @param {string} [paint.tint] - Colour of the watercolour pass, if different.
+ * @param {number} [paint.bleed=0.03] - Edge spread. Small is crisp, 0.3 is very loose.
+ * @param {number} [paint.curve=0] - 0 keeps straight sides, 0.6 is rolling.
+ */
+function paintShape(points, colour, { wash = 0, fill = 0, tint = colour, bleed = 0.03, curve = 0 } = {}) {
+  brush.noStroke();
+  brush.noHatch();
+  if (wash) brush.wash(colour, wash);
+  if (fill) {
+    brush.fill(tint, fill);
+    brush.fillBleed(bleed, 'out', null, bleed * 2); // tight bleed also means a crisp, dried edge
+    brush.fillTexture(0.35, 0.3);
+  }
+  brush.beginShape(curve);
+  for (const [x, y] of points) brush.vertex(x, y);
+  brush.endShape(CLOSE);
+  brush.noWash();
+  brush.noFill();
+}
+
+/** Corner points of a rectangle, each nudged by up to `jitter` so nothing looks ruled. */
+const rectangle = (x, y, w, h, jitter = 0) =>
+  [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([px, py]) => [
+    px + random(-jitter, jitter),
+    py + random(-jitter, jitter)
+  ]);
+
+/**
+ * A soft pool of light made of many faint rings.
+ *
+ * Plain p5 circles are used on purpose: they add light, while brush paint would mix like
+ * pigment. brush.load() first pushes any queued brush paint to the canvas, so the glow
+ * lands on top of it.
+ */
+function glow(x, y, reach, [r, g, b], strength, squash = 1) {
+  brush.load();
+  noStroke();
+  for (let radius = reach; radius > 4; radius -= reach / 40) {
+    fill(r, g, b, map(radius, reach, 0, 0, strength));
+    ellipse(x, y, radius * 2, radius * 2 * squash);
+  }
+}
+
+// ---------------------------------------------------------------
+// Sky: heavy blue-violet, lifted near the rooftops by city light
+// ---------------------------------------------------------------
 function drawSky() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Deep sky at top
-  let deepHues = ["#1e2040", "#222650", "#2a2d5a"];
-  for (let i = 0; i < 4; i++) {
-    let x = random(80, 1120);
-    let y = random(-40, 120);
-    brush.fill(harmonize(random(deepHues), 0.06), random(30, 50));
-    brush.fillBleed(random(0.45, 0.6), "out");
-    brush.fillTexture(random(0.35, 0.5), random(0.2, 0.35));
-    brush.circle(x, y, random(140, 280));
+  const stops = [[0, '#1B1D3C'], [0.22, '#2C2F5C'], [0.42, '#565484'], [0.64, '#9A7A8C']];
+  noStroke();
+  beginShape(QUAD_STRIP);
+  for (const [stop, colour] of stops) {
+    fill(colour);
+    vertex(0, stop * height);
+    vertex(width, stop * height);
   }
+  endShape();
 
-  // Mid sky — blue-violet transition
-  for (let i = 0; i < 3; i++) {
-    let x = random(50, 1150);
-    let y = random(60, 220);
-    brush.fill(harmonize("#4a4e7a", 0.08), random(22, 38));
-    brush.fillBleed(random(0.35, 0.55), "out");
-    brush.fillTexture(random(0.3, 0.4), random(0.2, 0.3));
-    brush.circle(x, y, random(100, 200));
+  // Rain clouds
+  const clouds = [[140, 70, 210, 46], [470, 40, 230, 40], [820, 78, 240, 44], [1110, 40, 180, 42]];
+  for (const [x, y, rx, ry] of clouds) {
+    const outline = [];
+    for (let angle = 0; angle < 360; angle += 30) {
+      const reach = random(0.82, 1.18);
+      outline.push([x + rx * reach * cos(angle), y + ry * reach * sin(angle)]);
+    }
+    paintShape(outline, '#23264C', { wash: 50, fill: 150, tint: '#1A1C3A', bleed: 0.18, curve: 0.6 });
   }
-
-  // Urban light pollution — warm amber reflected off low clouds
-  brush.fill(harmonize("#906850", 0.15), 14);
-  brush.fillBleed(0.5, "out");
-  brush.fillTexture(0.4, 0.3);
-  brush.circle(450, 260, 110);
-
-  brush.fill(harmonize("#7a6055", 0.12), 12);
-  brush.fillBleed(0.5, "out");
-  brush.circle(850, 240, 130);
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 2. DISTANT BUILDINGS — Misty silhouettes, high bleed, cool haze.
-//    These peek through gaps between foreground buildings.
-//    2 fills
-// ═══════════════════════════════════════════════════════════════
+// ---------------------------------------------------------------
+// Buildings
+// ---------------------------------------------------------------
 
+/** Hazy rooftops in the gaps between the near buildings. */
 function drawDistantBuildings() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Irregular roofline skyline — vertices with noise jitter
-  let roofVerts = [];
-  for (let i = 0; i <= 14; i++) {
-    let x = (width / 14) * i + random(-25, 25);
-    let y = 240 + noise(i * 0.5) * 100 - 50 + random(-8, 8);
-    // Occasional taller buildings
-    if (random() < 0.2) y -= random(30, 60);
-    roofVerts.push([x, y]);
+  const roofline = [[-20, STREET_Y + 10]];
+  for (let x = -20; x < width + 20; ) {
+    const step = random(46, 92);
+    const top = 268 + random(-44, 52);
+    roofline.push([x, top], [x + step, top + random(-4, 4)]);
+    x += step;
   }
-  roofVerts.push([width + 20, STREET_Y], [-20, STREET_Y]);
-
-  // First pass — atmospheric mass
-  brush.fill(harmonize("#3a3860", 0.1), 35);
-  brush.fillBleed(0.5, "out");
-  brush.fillTexture(0.45, 0.35);
-  brush.polygon(roofVerts);
-
-  // Second pass — slightly darker core for depth
-  let innerVerts = roofVerts.slice(0, -2).map(([x, y]) => [
-    lerp(x, 600, 0.06),
-    lerp(y, 360, 0.06)
-  ]);
-  innerVerts.push([width - 30, STREET_Y], [30, STREET_Y]);
-  brush.fill(harmonize("#2a2848", 0.08), 22);
-  brush.fillBleed(0.45, "out");
-  brush.polygon(innerVerts);
+  roofline.push([width + 20, STREET_Y + 10]);
+  paintShape(roofline, '#4B4A74', { wash: 190, fill: 150, tint: '#3B3A62', bleed: 0.06 });
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 3. LEFT BUILDINGS — Tall dark block (x = -10 to 290).
-//    Minimal detail — far from focal point.
-//    2 fills
-// ═══════════════════════════════════════════════════════════════
+function drawSideBuildings() {
+  // Left block, far from the focal point: few lights
+  paintShape(
+    [[-20, 118], [96, 112], [98, 96], [150, 94], [152, 110], [300, 116], [304, STREET_Y + 6], [-20, STREET_Y + 6]],
+    '#262440', { wash: 245, fill: 170, tint: '#17152B' }
+  );
+  drawWindows({ xs: [30, 92, 158, 226], ys: [152, 238, 324, 410], w: 32, h: 44, litChance: 0.28 });
 
-function drawLeftBuildings() {
-  brush.noHatch();
-
-  // Irregular roofline with noise
-  let roofPts = [];
-  for (let i = 0; i <= 6; i++) {
-    let x = -10 + (300 / 6) * i + random(-5, 5);
-    let y = 95 + noise(i * 0.6, 10) * 40 - 20 + random(-4, 4);
-    roofPts.push([x, y]);
-  }
-  let leftShape = [...roofPts, [295, STREET_Y], [-10, STREET_Y]];
-
-  // Main mass — dark, moderate bleed
-  brush.noStroke();
-  brush.fill(harmonize("#201c18", 0.08), 175);
-  brush.fillBleed(0.15, "out");
-  brush.fillTexture(0.25, 0.18);
-  brush.polygon(leftShape);
-
-  // Shadow variation on right face
-  brush.fill(harmonize("#161020", 0.06), 40);
-  brush.fillBleed(0.18, "out");
-  safePolygon([
-    [150, 90], [295, 110], [295, STREET_Y], [150, STREET_Y]
-  ]);
+  // Right block, a little warmer because it catches the lamplight
+  paintShape(
+    [[838, 176], [950, 170], [952, 152], [1010, 150], [1012, 168], [1220, 162], [1220, STREET_Y + 6], [834, STREET_Y + 6]],
+    '#2D2842', { wash: 245, fill: 170, tint: '#1B172C' }
+  );
+  drawWindows({ xs: [866, 936, 1010, 1080, 1148], ys: [208, 294, 380, 462], w: 34, h: 44, litChance: 0.34 });
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 4. RIGHT BUILDINGS — 3-story block (x = 810 to 1210).
-//    Moderate detail — secondary interest area.
-//    2 fills
-// ═══════════════════════════════════════════════════════════════
-
-function drawRightBuildings() {
-  brush.noHatch();
-
-  let roofPts = [];
-  for (let i = 0; i <= 8; i++) {
-    let x = 810 + (400 / 8) * i + random(-5, 5);
-    let y = 140 + noise(i * 0.5, 20) * 45 - 22 + random(-4, 4);
-    roofPts.push([x, y]);
-  }
-  let rightShape = [...roofPts, [1210, STREET_Y], [810, STREET_Y]];
-
-  brush.noStroke();
-  brush.fill(harmonize("#282420", 0.08), 165);
-  brush.fillBleed(0.12, "out");
-  brush.fillTexture(0.22, 0.16);
-  brush.polygon(rightShape);
-
-  // Slight warm face on left side (catches ambient glow from focal area)
-  brush.fill(harmonize("#3a3430", 0.12), 25);
-  brush.fillBleed(0.15, "out");
-  safePolygon([
-    [810, 145], [920, 148], [920, STREET_Y], [810, STREET_Y]
-  ]);
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 5. FOCAL BUILDING — Shop front with warm glow + awning.
-//    x = 370 to 790. Strongest contrast, hardest edges.
-//    4 fills + structural strokes
-// ═══════════════════════════════════════════════════════════════
-
+/** The corner shop: darkest wall, brightest windows, crispest edges. */
 function drawFocalBuilding() {
-  brush.noHatch();
+  paintShape(
+    [[372, 88], [560, 82], [796, 90], [800, STREET_Y + 6], [368, STREET_Y + 6]],
+    '#2B2230', { wash: 250, fill: 180, tint: '#17101C' }
+  );
+  paintShape([[360, 78], [808, 82], [806, 100], [362, 98]], '#3E3140', { wash: 250, fill: 120, tint: '#211825' }); // cornice
+  drawWindows({ xs: [404, 472, 542, 616, 688, 744], ys: [128, 218, 308], w: 36, h: 52, litChance: 0.6 });
 
-  // Roofline with subtle irregularity
-  let roofPts = [];
-  for (let i = 0; i <= 8; i++) {
-    let x = 370 + (420 / 8) * i + random(-4, 4);
-    let y = 108 + noise(i * 0.5, 30) * 35 - 18 + random(-3, 3);
-    roofPts.push([x, y]);
-  }
-  let focalShape = [...roofPts, [793, STREET_Y], [367, STREET_Y]];
-
-  // Base wall — darkest at focal for maximum contrast against warm light
-  brush.noStroke();
-  brush.fill(harmonize("#2a2420", 0.1), 180);
-  brush.fillBleed(0.07, "out");
-  brush.fillTexture(0.2, 0.14);
-  brush.polygon(focalShape);
-
-  // Shadow side (right portion) — deepens the value
-  brush.fill(harmonize("#18121a", 0.06), 45);
-  brush.fillBleed(0.1, "out");
-  safePolygon([
-    [640, 108], [790, 125], [793, STREET_Y], [640, STREET_Y]
-  ]);
-
-  // Shop front warm glow wash — light spills from ground-floor windows
-  brush.fill(harmonize("#e89830", 0.05), 22);
-  brush.fillBleed(0.18, "out");
-  brush.fillTexture(0.28, 0.2);
-  safePolygon([
-    [415, 375], [710, 372], [712, STREET_Y], [413, STREET_Y]
-  ]);
-
-  // Shop awning — dark red, crisp edges (focal element)
-  brush.fill(harmonize("#7a1a1a", 0.12), 145);
-  brush.fillBleed(0.05, "out");
-  safePolygon([
-    [435, 372], [690, 369], [700, 398], [425, 401]
-  ]);
-
-  // ── Structural strokes — HB pencil for architectural definition ──
-  brush.noFill();
-  brush.set("HB", harmonize("#4a1212", 0.1), 0.7);
-  // Awning top and bottom edges
-  brush.spline([[435, 372], [562, 369], [690, 369]], 0.25);
-  brush.spline([[425, 401], [562, 399], [700, 398]], 0.25);
-
-  // Building edges — vertical structural lines
-  brush.set("HB", "#3a3530", 0.6);
-  brush.line(370, 108, 367, STREET_Y);
-  brush.line(790, 125, 793, STREET_Y);
-
-  // Floor lines suggesting stories
-  brush.set("2H", "#4a4540", 0.4);
-  brush.line(375, 232, 785, 228);
-  brush.line(373, 338, 787, 335);
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 6. STREET — Wet pavement, dark and reflective.
-//    3 fills
-// ═══════════════════════════════════════════════════════════════
-
-function drawStreet() {
-  brush.noStroke();
-  brush.noHatch();
-
-  // Base wet pavement wash
-  brush.fill(harmonize("#282538", 0.06), 185);
-  brush.fillBleed(0.1, "out");
-  brush.fillTexture(0.3, 0.22);
-  safePolygon([
-    [-10, STREET_Y], [1210, STREET_Y], [1210, 910], [-10, 910]
-  ]);
-
-  // Darker wet centre — puddle accumulation
-  brush.fill(harmonize("#1a1828", 0.04), 45);
-  brush.fillBleed(0.2, "out");
-  safePolygon([
-    [180, 530], [1020, 528], [1060, 910], [140, 910]
-  ]);
-
-  // Warm spill from shop lights onto pavement directly below
-  brush.fill(harmonize("#c48840", 0.08), 16);
-  brush.fillBleed(0.35, "out");
-  brush.fillTexture(0.35, 0.25);
-  brush.circle(560, 540, 110);
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 7. STREETLAMP — Charcoal pole + warm light halo.
-//    Placed at x=730 on the sidewalk edge.
-//    3 fills + strokes
-// ═══════════════════════════════════════════════════════════════
-
-function drawStreetlamp() {
-  brush.noHatch();
-
-  // ── Lamp post — heavy charcoal stroke ──
-  brush.noFill();
-  brush.set("charcoal", "#1a1815", 1.8);
-  brush.line(730, 310, 732, STREET_Y);
-
-  // Cross-arm and fixture
-  brush.set("HB", "#2a2520", 1.0);
-  brush.line(730, 315, 748, 308);
-  brush.line(748, 308, 748, 325);
-
-  // Lamp bulb — marker accents (stroke only, avoids small fill crash)
-  brush.set("marker", "#f5c842", 2.5);
-  brush.line(743, 312, 753, 312);
-  brush.line(744, 310, 752, 310);
-  brush.line(745, 315, 751, 315);
-
-  // ── Warm HALO — layered transparent blooms ──
-  // Largest, faintest glow
-  brush.noStroke();
-  brush.fill("#fff0c0", 14);
-  brush.fillBleed(0.55, "out");
-  brush.fillTexture(0.3, 0.2);
-  brush.circle(748, 315, 170);
-
-  // Mid glow — warmer
-  brush.fill("#f5c842", 20);
-  brush.fillBleed(0.42, "out");
-  brush.circle(748, 315, 90);
-
-  // Inner core — brightest
-  brush.fill("#e89830", 28);
-  brush.fillBleed(0.3, "out");
-  brush.circle(748, 315, 45);
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 8. LIT WINDOWS — All stroke-based (marker + 2H).
-//    Small filled shapes crash p5.brush, so windows use short
-//    thick marker lines to suggest rectangles of warm light.
-//    0 fills
-// ═══════════════════════════════════════════════════════════════
-
-function drawLitWindows() {
-  brush.noFill();
-  brush.noHatch();
-
-  // ── Helper: lit window = 3 horizontal marker strokes ──
-  function litWindow(x, y, w, h, brightness) {
-    let col = brightness > 0.7 ? "#f5c842" :
-              brightness > 0.4 ? "#e89830" : "#d47520";
-    let wt = w * 0.55;
-    brush.set("marker", harmonize(col, 0.05), wt);
-    brush.line(x, y + 1, x + w, y + 1);
-    brush.line(x, y + h * 0.5, x + w, y + h * 0.5);
-    brush.line(x, y + h - 1, x + w, y + h - 1);
-  }
-
-  // ── Helper: dark / unlit window = faint outline ──
-  function darkWindow(x, y, w, h) {
-    brush.set("2H", "#4a4540", 0.25);
-    brush.line(x, y, x + w, y);
-    brush.line(x + w, y, x + w, y + h);
-    brush.line(x, y + h, x + w, y + h);
-    brush.line(x, y, x, y + h);
-  }
-
-  // ── LEFT BUILDING WINDOWS ──
-  // 4 stories, low chance of being lit (far from focal)
-  let leftWinXs = [28, 80, 142, 205];
-  let leftStories = [135, 225, 320, 415];
-
-  for (let sy of leftStories) {
-    for (let wx of leftWinXs) {
-      let jx = wx + random(-3, 3);
-      let jy = sy + random(-3, 3);
-      if (random() < 0.25) {
-        litWindow(jx, jy, 18 + random(-2, 2), 22 + random(-2, 2), random(0.2, 0.7));
-      } else if (random() < 0.6) {
-        darkWindow(jx, jy, 18, 22);
-      }
-      // else: skip window entirely — not every spot has one
+  // Shop front: two panes with the door between them
+  for (const [x, w] of [[404, 146], [628, 130]]) {
+    paintShape(rectangle(x, 436, w, 96, 1.5), LIGHT.pale, { wash: 250, fill: 170, tint: LIGHT.gold, bleed: 0.02 });
+    paintShape(rectangle(x, 500, w, 32, 1.5), LIGHT.amber, { fill: 170, bleed: 0.08 });
+    brush.set('pen', '#241A20', 1.6);
+    for (const t of [0, 0.34, 0.67, 1]) brush.line(x + w * t, 436, x + w * t, 532);
+    brush.line(x, 436, x + w, 436);
+    brush.line(x, 532, x + w, 532);
+    // Goods in the window, just suggested
+    for (let i = 0; i < 6; i += 1) {
+      const gx = x + 14 + i * ((w - 28) / 5) + random(-4, 4);
+      const tall = random(14, 32);
+      paintShape(rectangle(gx - 5, 531 - tall, 10, tall, 1), random(['#7A3B22', '#5B3A2A', '#8C5A2B']), { wash: 170 });
     }
   }
+  paintShape(rectangle(568, 440, 42, 118, 1), '#5A2E22', { wash: 250, fill: 120, tint: '#371A15' });
+  paintShape(rectangle(577, 452, 24, 48, 1), LIGHT.gold, { wash: 240, fill: 120, tint: LIGHT.amber });
 
-  // ── FOCAL BUILDING WINDOWS ──
-  // 3 upper stories + ground-floor shop. Higher lit probability.
-  let focalWinXs = [405, 468, 540, 615, 685, 748];
-  let focalStories = [148, 248, 342];
+  // Awning with a scalloped lower edge
+  const scallops = [];
+  for (let x = 778; x >= 390; x -= 24) scallops.push([x, 424], [x - 12, 434]);
+  paintShape([[398, 386], [768, 384], [784, 422], ...scallops, [382, 424]], '#A32A2A', { wash: 245, fill: 180, tint: '#6E1616' });
+  for (let x = 420; x < 770; x += 48) {
+    paintShape([[x, 386], [x + 22, 386], [x + 20, 424], [x - 6, 424]], '#E9C9A8', { wash: 105, fill: 70 });
+  }
+}
 
-  for (let sy of focalStories) {
-    for (let wx of focalWinXs) {
-      let jx = wx + random(-3, 3);
-      let jy = sy + random(-3, 3);
-      if (random() < 0.55) {
-        let brightness = (sy > 300) ? random(0.5, 1.0) : random(0.3, 0.8);
-        litWindow(jx, jy, 20 + random(-2, 3), 25 + random(-2, 3), brightness);
+/** A grid of hand-placed windows: some lit, some dark, some left out. */
+function drawWindows({ xs, ys, w, h, litChance }) {
+  for (const rowY of ys) {
+    for (const columnX of xs) {
+      const x = columnX + random(-2, 2);
+      const y = rowY + random(-2, 2);
+      const lit = random() < litChance;
+      if (!lit && random() < 0.12) continue;
+
+      if (lit) {
+        const light = random([LIGHT.gold, LIGHT.gold, LIGHT.amber, LIGHT.pale]);
+        paintShape(rectangle(x, y, w, h, 1.2), light, { wash: random(200, 250), fill: 160, tint: LIGHT.ember });
       } else {
-        darkWindow(jx, jy, 20, 25);
+        paintShape(rectangle(x, y, w, h, 1.2), '#4C4D74', { wash: 150, fill: 110, tint: '#2A2B4C' });
       }
-    }
-  }
-
-  // ── SHOP WINDOWS (ground floor, focal area) ──
-  // Large warm glowing panes — thicker horizontal marker passes
-  brush.set("marker", "#f5c842", 4.5);
-  for (let y = 410; y < 492; y += 7 + random(-1, 1)) {
-    brush.line(448 + random(-1, 1), y, 555 + random(-1, 1), y + random(-1, 1));
-  }
-  // Second shop pane — slightly dimmer
-  brush.set("marker", "#e89830", 3.8);
-  for (let y = 414; y < 490; y += 8 + random(-1, 1)) {
-    brush.line(578 + random(-1, 1), y, 675 + random(-1, 1), y + random(-1, 1));
-  }
-
-  // ── RIGHT BUILDING WINDOWS ──
-  let rightWinXs = [838, 898, 965, 1035, 1105, 1162];
-  let rightStories = [172, 262, 352, 438];
-
-  for (let sy of rightStories) {
-    for (let wx of rightWinXs) {
-      let jx = wx + random(-3, 3);
-      let jy = sy + random(-3, 3);
-      if (random() < 0.22) {
-        litWindow(jx, jy, 16 + random(-2, 2), 20 + random(-2, 2), random(0.2, 0.6));
-      } else if (random() < 0.5) {
-        darkWindow(jx, jy, 16, 20);
-      }
+      brush.set('pen', '#17131F', 1);
+      brush.line(x + w / 2, y, x + w / 2, y + h);
+      brush.line(x, y + h * 0.42, x + w, y + h * 0.42);
     }
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 9. REFLECTIONS — Elongated warm strokes on wet pavement.
-//    Mirroring window lights, streetlamp, and shop glow.
-//    0 fills (all strokes)
-// ═══════════════════════════════════════════════════════════════
+// ---------------------------------------------------------------
+// Street and reflections
+// ---------------------------------------------------------------
+function drawStreet() {
+  paintShape([[-20, STREET_Y], [1220, STREET_Y], [1220, 930], [-20, 930]], '#2E2D4E', { wash: 250, fill: 180, tint: '#1D1C38' });
+  paintShape([[-20, STREET_Y], [1220, STREET_Y], [1220, STREET_Y + 26], [-20, STREET_Y + 30]], '#4A4668', { wash: 190, fill: 120, tint: '#322F50' }); // kerb
+  // Puddles hold a little of the sky
+  for (const [x, y, rx] of [[250, 700, 170], [960, 660, 140], [880, 830, 220], [330, 850, 190]]) {
+    paintShape(
+      [[x - rx, y], [x - rx * 0.5, y - 16], [x + rx * 0.3, y - 13], [x + rx, y + 2], [x + rx * 0.4, y + 17], [x - rx * 0.5, y + 13]],
+      '#7B79A6', { wash: 60, fill: 110, bleed: 0.08, curve: 0.6 }
+    );
+  }
+}
 
 function drawReflections() {
-  brush.noFill();
-  brush.noHatch();
+  glow(590, 600, 330, [240, 160, 70], 8, 0.5); // shop light spilling over the pavement
 
-  // ── Focal shop reflections — brightest, most prominent ──
-  brush.set("marker", harmonize("#f5c842", 0.06), 2.8);
-  for (let i = 0; i < 14; i++) {
-    let x = random(430, 690);
-    let y1 = STREET_Y + random(15, 70);
-    let y2 = y1 + random(80, 220);
-    brush.line(x + random(-2, 2), y1, x + random(-5, 5), y2);
+  // Every light is echoed as a broken vertical streak: [centre, spread, length, colour, count]
+  const sources = [
+    [478, 66, 210, LIGHT.gold, 22],
+    [692, 58, 200, LIGHT.gold, 18],
+    [LAMP.x + 26, 9, 300, LIGHT.pale, 12],
+    [590, 200, 260, LIGHT.ember, 20],
+    [150, 120, 120, LIGHT.ember, 7],
+    [1020, 150, 130, LIGHT.ember, 9]
+  ];
+  for (const [centre, spread, reach, colour, count] of sources) {
+    for (let i = 0; i < count; i += 1) {
+      const x = centre + random(-spread, spread);
+      let y = STREET_Y + random(30, 60);
+      const end = y + reach * random(0.45, 1);
+      while (y < end) {
+        const dash = random(12, 38);
+        const fade = 1 - (y - STREET_Y) / 400; // reflections weaken towards the viewer
+        const w = random(2, 5.5);
+        paintShape(rectangle(x + random(-3, 3) - w, y, w * 2, dash, 1.5), colour, { wash: 170 * fade });
+        y += dash + random(4, 16);
+      }
+    }
   }
 
-  // Dimmer amber reflections — wider spread
-  brush.set("marker", harmonize("#d47520", 0.1), 1.6);
-  for (let i = 0; i < 8; i++) {
-    let x = random(370, 760);
-    let y1 = STREET_Y + random(40, 110);
-    let y2 = y1 + random(100, 280);
-    brush.line(x + random(-3, 3), y1, x + random(-6, 6), y2);
-  }
-
-  // ── Streetlamp reflection — bright elongated streak ──
-  brush.set("marker", "#f5c842", 3.2);
-  for (let i = 0; i < 6; i++) {
-    let x = 730 + random(-10, 10);
-    let y1 = STREET_Y + random(8, 45);
-    let y2 = y1 + random(120, 380);
-    brush.line(x, y1, x + random(-8, 8), y2);
-  }
-
-  // ── Left building faint window reflections ──
-  brush.set("cpencil", harmonize("#e89830", 0.15), 0.5);
-  for (let i = 0; i < 5; i++) {
-    let x = random(25, 260);
-    let y1 = STREET_Y + random(25, 90);
-    let y2 = y1 + random(40, 130);
-    brush.line(x, y1, x + random(-3, 3), y2);
-  }
-
-  // ── Right building faint reflections ──
-  for (let i = 0; i < 4; i++) {
-    let x = random(830, 1160);
-    let y1 = STREET_Y + random(30, 90);
-    let y2 = y1 + random(40, 110);
-    brush.line(x, y1, x + random(-3, 3), y2);
-  }
-
-  // ── Horizontal ripple lines — wet surface shimmer ──
-  brush.set("2H", "#5a5868", 0.25);
-  let ry = STREET_Y + 45;
-  while (ry < 870) {
-    let x1 = random(80, 450);
-    let x2 = x1 + random(80, 320);
-    brush.line(x1, ry + random(-2, 2), x2, ry + random(-2, 2));
-    ry += random(22, 48);
+  // Ripples cut across the streaks
+  brush.set('cpencil', '#A9A8CC', 1.4);
+  for (let i = 0; i < 70; i += 1) {
+    const depth = Math.sqrt(random());
+    const x = random(width);
+    const y = lerp(STREET_Y + 34, 890, depth);
+    brush.line(x, y, x + random(20, 90) * lerp(0.5, 1, depth), y + random(-2, 2));
   }
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 10. PEDESTRIANS — Stroke-only umbrella silhouettes.
-//     Simple suggestion — body line + curved umbrella arc.
-//     0 fills
-// ═══════════════════════════════════════════════════════════════
+// ---------------------------------------------------------------
+// Streetlamp
+// ---------------------------------------------------------------
+function drawStreetlamp() {
+  const { x, y } = LAMP;
+  const iron = '#0F0D16';
 
+  paintShape([[x - 3, y - 4], [x + 3, y - 4], [x + 5, STREET_Y + 14], [x - 5, STREET_Y + 14]], iron, { wash: 255 });
+  paintShape([[x - 9, STREET_Y + 4], [x + 9, STREET_Y + 4], [x + 12, STREET_Y + 20], [x - 12, STREET_Y + 20]], iron, { wash: 255 });
+  paintShape([[x - 3, y - 6], [x + 6, y - 18], [x + 28, y - 20], [x + 28, y - 14], [x + 10, y - 12], [x + 3, y]], iron, { wash: 255 });
+  paintShape([[x + 14, y], [x + 21, y - 16], [x + 33, y - 16], [x + 40, y]], iron, { wash: 255 });
+  paintShape([[x + 16, y], [x + 38, y], [x + 34, y + 18], [x + 20, y + 18]], '#FFF6D8', { wash: 255 });
+
+  glow(x + 27, y + 8, 190, [255, 205, 120], 9);
+  glow(x + 27, y + 8, 46, [255, 240, 200], 14);
+}
+
+// ---------------------------------------------------------------
+// Pedestrians: silhouettes that read by shape alone
+// ---------------------------------------------------------------
 function drawPedestrians() {
-  brush.noFill();
-  brush.noHatch();
-
-  function pedestrian(x, y, facing, s) {
-    s = s || 1;
-
-    // Body — single confident charcoal stroke
-    brush.set("charcoal", "#141020", 1.3 * s);
-    brush.line(x, y, x + random(-2, 2), y + 35 * s);
-
-    // Legs — brief suggestion
-    brush.set("HB", "#141020", 0.6 * s);
-    brush.line(x, y + 35 * s, x - 7 * s * facing, y + 50 * s);
-    brush.line(x, y + 35 * s, x + 9 * s * facing, y + 48 * s);
-
-    // Umbrella dome — curved spline above head
-    let umbCx = x + 6 * facing;
-    brush.set("charcoal", "#2a2030", 1.6 * s);
-    brush.spline([
-      [umbCx - 20 * s, y - 1],
-      [umbCx - 8 * s, y - 20 * s],
-      [umbCx + 8 * s, y - 20 * s],
-      [umbCx + 20 * s, y - 1]
-    ], 0.55);
-
-    // Umbrella handle
-    brush.set("HB", "#2a2520", 0.4 * s);
-    brush.line(umbCx, y - 18 * s, x, y);
-  }
-
-  // Three figures at different distances — irregular positions
-  pedestrian(530, 470, 1, 0.9);     // near focal, walking right
-  pedestrian(870, 478, -1, 0.72);   // further right, walking left
-  pedestrian(320, 482, 1, 0.55);    // further left, smaller (more distant)
+  drawPedestrian(300, 574, 0.72, 1, '#3C3A62');
+  drawPedestrian(888, 590, 0.95, -1, '#54355A');
+  drawPedestrian(566, 640, 1.35, 1, '#8E2F3A');
 }
 
-// ═══════════════════════════════════════════════════════════════
-// 11. RAIN — Diagonal flow lines, subtle and atmospheric.
-//     Uses "waves" field for organic waviness.
-//     0 fills
-// ═══════════════════════════════════════════════════════════════
+/**
+ * @param {number} x - Centre of the figure.
+ * @param {number} foot - Where the shoes meet the pavement.
+ * @param {number} size - 1 is about 100 pixels tall including the umbrella.
+ * @param {1|-1} facing - Walking direction, 1 is right.
+ * @param {string} umbrella - Umbrella colour.
+ */
+function drawPedestrian(x, foot, size, facing, umbrella) {
+  const at = (dx, dy) => [x + dx * facing * size, foot + dy * size];
+  const coat = '#100D18';
 
+  // Reflection first, so the figure stands on it
+  paintShape([at(-9, 2), at(10, 2), at(8, 54), at(-6, 60)], coat, { wash: 110, fill: 90, bleed: 0.1 });
+
+  paintShape([at(-9, 0), at(-3, 0), at(2, -28), at(-6, -30)], coat, { wash: 255 }); // back leg
+  paintShape([at(6, 0), at(13, -1), at(5, -30), at(-2, -28)], coat, { wash: 255 }); // front leg
+  paintShape([at(-10, -24), at(9, -24), at(8, -58), at(3, -64), at(-5, -64), at(-9, -56)], coat, { wash: 255 }); // coat
+  paintShape([at(-5, -68), at(0, -77), at(6, -73), at(6, -65), at(0, -61)], coat, { wash: 255, curve: 0.5 }); // head
+
+  brush.set('pen', coat, 1.7 * size);
+  brush.line(...at(7, -44), ...at(8, -98));
+
+  const canopy = [at(-32, -78), at(-26, -92), at(-10, -103), at(8, -106), at(26, -102), at(41, -91), at(47, -78)];
+  const ribs = [at(36, -82), at(27, -78), at(17, -83), at(7, -79), at(-3, -83), at(-13, -78), at(-23, -82)];
+  paintShape([...canopy, ...ribs], umbrella, { wash: 250, fill: 150, tint: '#1A1424', bleed: 0.02 });
+}
+
+// ---------------------------------------------------------------
+// Rain: slanted strokes, longer and brighter close to the viewer
+// ---------------------------------------------------------------
 function drawRain() {
-  brush.noFill();
-  brush.noHatch();
-
-  // Activate "waves" field for natural rain direction
-  brush.field("waves");
-
-  // Background rain — very subtle, fine strokes
-  brush.set("2H", "#8890a8", 0.18);
-  for (let i = 0; i < 90; i++) {
-    let x = random(-60, 1260);
-    let y = random(-30, 820);
-    let len = random(18, 50);
-    // ~78-84° = mostly vertical, slight rightward lean (wind)
-    brush.flowLine(x, y, len, random(76, 84));
+  brush.field('waves');
+  for (let i = 0; i < 300; i += 1) {
+    const near = random() ** 2;
+    brush.set('cpencil', random(['#C5CCE8', '#9FA8D0']), lerp(0.8, 1.7, near));
+    brush.flowLine(random(-40, width + 40), random(-20, height), lerp(16, 62, near), random(-106, -100));
   }
-
-  // Foreground rain — slightly heavier strokes, lower portion
-  brush.set("cpencil", "#9098b0", 0.22);
-  for (let i = 0; i < 18; i++) {
-    let x = random(0, 1200);
-    let y = random(280, 780);
-    brush.flowLine(x, y, random(25, 65), random(74, 82));
-  }
-
-  brush.noField();
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 12. FINISHING — Paper grain + warm color echoes to unify.
-//     3 fills + point scatter
-// ═══════════════════════════════════════════════════════════════
-
-function drawFinishing() {
-  // Paper grain overlay — subtle texture
-  stroke(75, 65, 85, 7);
-  for (let i = 0; i < 1400; i++) {
-    point(random(width), random(height));
-  }
-  noStroke();
-
-  // Color echoes — repeat warm accent at low opacity in unexpected spots
-  // Ties the warm lights to the distant areas
-  brush.noStroke();
-  brush.noHatch();
-  brush.fill(harmonize("#f5c842", 0.1), 7);
-  brush.fillBleed(0.5, "out");
-  brush.fillTexture(0.4, 0.3);
-  brush.circle(180, 660, 55);
-
-  brush.fill(harmonize("#e89830", 0.1), 6);
-  brush.fillBleed(0.5, "out");
-  brush.circle(1020, 600, 50);
-
-  brush.fill(harmonize("#d47520", 0.1), 8);
-  brush.fillBleed(0.5, "out");
-  brush.circle(580, 810, 65);
+  brush.noField(); // a field left on bends everything drawn after it
 }
 </script>
 </body>

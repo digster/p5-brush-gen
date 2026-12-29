@@ -1,0 +1,20 @@
+{
+  "name": "p5-brush-gen",
+  "private": true,
+  "description": "Generative art sketches made with p5.js and p5.brush, plus the tests that keep them rendering.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:static": "playwright test tests/collection.spec.js",
+    "thumbnails": "node scripts/thumbnails.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "p5": "2.3.4",
+    "p5.brush": "3.3.2"
+  }
+}
