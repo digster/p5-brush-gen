@@ -57,7 +57,7 @@ npm test -- -g golden-hour-oak             # one sketch
 npm run test:static                        # no browser, instant
 ```
 
-- **Offline and repeatable.** `openSketch()` answers CDN requests from `node_modules` and refuses every other request. Chromium uses software WebGL, so results do not depend on the GPU.
+- **Offline and repeatable.** `openSketch()` answers CDN requests from `node_modules` and refuses every other request. Chromium uses software WebGL, so results do not depend on the GPU. A few pixels can still differ between two loads on some machines, and the test allows for that.
 - **One paint, many checks.** Painting takes several seconds, so each sketch is painted once in `beforeAll` and then inspected.
 - **Composition checks.** `compositions.js` samples the average colour of small boxes, such as "a dark building" or "a blue river". They catch pictures that run without errors but come out blank, pale or bent. Update the boxes when a composition changes.
 

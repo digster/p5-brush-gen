@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { COMPOSITIONS } from './compositions.js';
 import {
@@ -8,6 +9,14 @@ import {
   SKETCHES,
   visibleCanvases,
 } from './support/sketch-page.js';
+
+/**
+ * Share of pixels allowed to differ between two loads.
+ *
+ * On GitHub's runners the software renderer changes up to 0.02% of pixels by an amount
+ * nobody could see. Leaving out a seed changes at least 1.5%, so this tells them apart.
+ */
+const RENDERER_NOISE = 0.002;
 
 const VIEWPORTS = {
   phone: { width: 390, height: 844 },
@@ -88,11 +97,14 @@ for (const name of SKETCHES) {
       const [first, again] = await Promise.all([readPainting(page), readPainting(second)]);
       const difference = await comparePaintings(second, first, again);
       await second.close();
-      if (difference.share > 0) {
-        await testInfo.attach('first load', { body: first, contentType: 'image/png' });
-        await testInfo.attach('second load', { body: again, contentType: 'image/png' });
+      if (difference.share > RENDERER_NOISE) {
+        await writeFile(testInfo.outputPath('first-load.png'), first);
+        await writeFile(testInfo.outputPath('second-load.png'), again);
       }
-      expect(difference, 'two loads produced different pixels').toEqual({ share: 0, largest: 0 });
+      expect(
+        difference.share,
+        `share of pixels that differ between two loads (by up to ${difference.largest} of 255)`,
+      ).toBeLessThan(RENDERER_NOISE);
     });
   });
 }

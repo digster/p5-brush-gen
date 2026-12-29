@@ -7,7 +7,7 @@ const OUTPUT_DIR = new URL('../../output/', import.meta.url);
 /** Longest a sketch may take to paint on the software renderer. */
 const PAINT_TIMEOUT_MS = 60_000;
 
-/** Software WebGL: slower than a GPU, but gives the same pixels on every machine. */
+/** Software WebGL: slower than a GPU, but the result does not depend on the machine's graphics card. */
 export const BROWSER_ARGS = [
   '--use-gl=angle',
   '--use-angle=swiftshader',

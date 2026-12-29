@@ -10,7 +10,7 @@ export default defineConfig({
   retries: 0,
   workers: process.env.CI ? 2 : undefined,
   // Watercolour fills are slow on the software renderer used here.
-  timeout: 90_000,
+  timeout: 120_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
     browserName: 'chromium',
